@@ -1,7 +1,7 @@
 diff --git a/src/NostrPeerDiscovery.ts b/src/NostrPeerDiscovery.ts
 --- a/src/NostrPeerDiscovery.ts
 +++ b/src/NostrPeerDiscovery.ts
-@@ -94,6 +94,15 @@
+@@ -98,7 +98,16 @@
      extraFilter: { authors?: string[] } = {},
    ): Promise<() => void> {
      if (this.stopped) throw new Error("Peer discovery is stopped");
@@ -15,9 +15,10 @@ diff --git a/src/NostrPeerDiscovery.ts b/src/NostrPeerDiscovery.ts
 +      limit: 64,
 +    };
      const deliver = (event: NostrEvent, source: string): void => {
-       if (this.stopped || event.kind !== FIPS_ADVERT_KIND
+       if (this.stopped || !isValidAdvertEvent(event)
+         || event.kind !== FIPS_ADVERT_KIND
          || tagValue(event, "d") !== this.discoveryApp
-@@ -115,7 +124,7 @@
+@@ -119,7 +128,7 @@
      };
      if (this.provider) {
        const close = await this.provider.subscribe(
@@ -26,7 +27,7 @@ diff --git a/src/NostrPeerDiscovery.ts b/src/NostrPeerDiscovery.ts
        if (this.stopped) { close(); return () => {}; }
        this.cleanups.push(close);
        return () => {
-@@ -128,11 +137,7 @@
+@@ -132,11 +141,7 @@
      const operations = this.relays.map(async (relay) => {
        try {
          const cleanup = await relay.subscribe(
@@ -42,7 +43,7 @@ diff --git a/src/NostrPeerDiscovery.ts b/src/NostrPeerDiscovery.ts
 diff --git a/dist/NostrPeerDiscovery.js b/dist/NostrPeerDiscovery.js
 --- a/dist/NostrPeerDiscovery.js
 +++ b/dist/NostrPeerDiscovery.js
-@@ -68,6 +68,15 @@
+@@ -72,7 +72,16 @@
      async subscribeAdverts(cb, extraFilter = {}) {
          if (this.stopped)
              throw new Error("Peer discovery is stopped");
@@ -56,9 +57,10 @@ diff --git a/dist/NostrPeerDiscovery.js b/dist/NostrPeerDiscovery.js
 +            limit: 64,
 +        };
          const deliver = (event, source) => {
-             if (this.stopped || event.kind !== FIPS_ADVERT_KIND
+             if (this.stopped || !isValidAdvertEvent(event)
+                 || event.kind !== FIPS_ADVERT_KIND
                  || tagValue(event, "d") !== this.discoveryApp
-@@ -96,7 +105,7 @@
+@@ -100,7 +109,7 @@
              cb(event, advert, source);
          };
          if (this.provider) {
@@ -67,7 +69,7 @@ diff --git a/dist/NostrPeerDiscovery.js b/dist/NostrPeerDiscovery.js
              if (this.stopped) {
                  close();
                  return () => { };
-@@ -112,11 +121,7 @@
+@@ -116,11 +125,7 @@
          const localCleanups = [];
          const operations = this.relays.map(async (relay) => {
              try {
