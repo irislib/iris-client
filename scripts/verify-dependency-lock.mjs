@@ -18,34 +18,34 @@ const releases = {
       "sha512-XwTcDf82GcQFfCchw5m0ZMcASndT91TszSUD5TPEMzm23PmVcPXYu4PBrAdLnKZYmkkFRoI9TzXFWBaSQw1xUg==",
   },
   "@fips/core": {
-    url: "https://github.com/mmalmi/fips-ts/releases/download/runtime-v0.0.68/fips-core-0.0.63.tgz",
+    url: "https://github.com/mmalmi/fips-ts/releases/download/runtime-v0.0.69/fips-core-0.0.64.tgz",
     integrity:
-      "sha512-EJ28RIWragrET0stR4rkdiOP3bsjUqOBEH0ARy7/t/uj0nbihpk4Tmo7wQWJKyFxhJvwsx4mgHp36oAiAY+/wQ==",
+      "sha512-5xxSTUR9/CLXlsk/N6XDtXnL7fwisgytfNF6gf9J7Jj28aroXcMivd/f8g1gUMfmZuyAZf5Lhfakh2H3qigMrw==",
   },
   "@fips/transport-webrtc": {
-    url: "https://github.com/mmalmi/fips-ts/releases/download/runtime-v0.0.68/fips-transport-webrtc-0.0.67.tgz",
+    url: "https://github.com/mmalmi/fips-ts/releases/download/runtime-v0.0.69/fips-transport-webrtc-0.0.68.tgz",
     integrity:
-      "sha512-6lkUOomu42dPlZ5UntKAsVsD1fTwOGGNtyTlFy/EhWNzcXa+aJBdR8I5K7qlWbEFyd532mPERW+SgpuMv6YzTQ==",
+      "sha512-woi2NpwbgFRg/AK9mXi6WWlbnvzIK1EGwvqQEUYGfHD2RvTK7IAxeXxSEwRnJnpffUdP05hdvVOv4y0e/mKULw==",
   },
   "@fips/transport-websocket": {
-    url: "https://github.com/mmalmi/fips-ts/releases/download/runtime-v0.0.68/fips-transport-websocket-0.0.21.tgz",
+    url: "https://github.com/mmalmi/fips-ts/releases/download/runtime-v0.0.69/fips-transport-websocket-0.0.22.tgz",
     integrity:
-      "sha512-dZgeF9KeRJv0lEJ1UHKWCWuYVP1+G1DHALHgdPZZDsx7+grVrpc84HrH+qSM7nu/b69XP3FD5puwi5/SRx+qaA==",
+      "sha512-UrcCGMzlnt568WYGiwMZBxQo2WoAkUawefqTF9KgJz+hvUNpKmmBfREj9eV+/0LEGxOyYMRFuhnF+FPFAend1w==",
   },
   "nostr-pubsub": {
-    url: "https://github.com/mmalmi/nostr-pubsub/releases/download/nostr-pubsub-ts-v0.5.44/nostr-pubsub-0.5.44.tgz",
+    url: "https://github.com/mmalmi/nostr-pubsub/releases/download/nostr-pubsub-ts-v0.5.45/nostr-pubsub-0.5.45.tgz",
     integrity:
-      "sha512-UUvj/uzszzpM31coSwN8XlHdMzs52Ig284bQE5bj5Gm/O4QNGaiARs6ZF3xAPYbuww2JVaWmZY7mWemhe3OHrg==",
+      "sha512-OkqVide3b2jFxH5G0SDzQ35eRxDme1xDXkAL8Y85i2cWUEufb9qF0rcTVHbGSjh/sSys8V1HSX8qyu+boTWfIg==",
   },
   "@hashtree/nostr": {
-    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.55/hashtree-nostr-0.2.8.tgz",
+    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.61/hashtree-nostr-0.2.10.tgz",
     integrity:
-      "sha512-XwKIaV54eRBFh0TqswNkDO+yJ+NLa5HVJxaxbM/as5mbdyG1pVsmBUQJyRaEMGVjcYtPcyR4+0OOdIU/gsdH9A==",
+      "sha512-7wiKSYYjc+FPF4n9WnU4XPxseMecoBqHPQtw33YNTtYifQHPxsx1pZMcZNcySdMzDVBSpgHr+aA7SI0NaIUdeg==",
   },
   "@hashtree/nostr-pubsub": {
-    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.53/hashtree-nostr-pubsub-0.1.12.tgz",
+    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.61/hashtree-nostr-pubsub-0.1.16.tgz",
     integrity:
-      "sha512-nwn5lRLx9RqVLFmsDmLc/eXq43L46DcSBecrYqu4Lh2lMe6VLDaL8LkqPdfmAnSUMqyfmePYT/OVsNqBdYG7Nw==",
+      "sha512-oVQB9HrxAlG6cImyH1p/BtiuWS9tosjFycgxEuikcyJPZwEBOR9nQZAUTYrsxkdOuVSA34JtkegcIL758MohJw==",
   },
   "@hashtree/worker": {
     url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.55/hashtree-worker-0.4.35.tgz",
@@ -68,9 +68,9 @@ const releases = {
       "sha512-odtfys/CGuAT0uukaIUDmpNBl9Ugvw3Ym+2O8h8m6KtQlXZsJDwJieFHYLl7B+Pb6LL5D+k3jTBrSZH2ZYJNRQ==",
   },
   "@hashtree/index": {
-    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.56/hashtree-index-0.1.17.tgz",
+    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.61/hashtree-index-0.1.19.tgz",
     integrity:
-      "sha512-FjvkTAtaXWFh0hgJha2g6spo1pa5KPjih0zZDCsWqUXKRHtLmHbrU65Ig6A6/Iqwxtcaj3ivJfS0T+5J/EFqRA==",
+      "sha512-+ZPmLP5HnKIAxnP2xqv1aMVMMzHUEMyRSDryyahrKLEKMSG0nUkjhoiM1GSifUMmOV4yuWyS1zgUlZICQwPlBg==",
   },
   "@iris/release-tools": {
     url: "https://github.com/mmalmi/iris-kit/releases/download/runtime-v0.2.12/iris-release-tools-0.1.2.tgz",
@@ -99,19 +99,19 @@ const releases = {
       "sha512-fiLvKjbEO1J/fuj6wcLGjI3RPsPrGgSuc2O+QqN/vX3OSHI7uPS+feH49vFduUMHYM79Yvsrq6MV2XDUiGq59A==",
   },
   "@fips/browser": {
-    url: "https://github.com/mmalmi/fips-ts/releases/download/runtime-v0.0.68/fips-browser-0.0.28.tgz",
+    url: "https://github.com/mmalmi/fips-ts/releases/download/runtime-v0.0.69/fips-browser-0.0.29.tgz",
     integrity:
-      "sha512-08aSc0SM1Dx+IJxe6aCC4JbUrvZTTIeoi4UCJ4JP2DlWtwiYboSyzf9UqLigY3xGLdZIrD/2dO3lLnCQoE/LYg==",
+      "sha512-nZ3a0mXV6W9VcCPa/lwV1nnpAMCo+UMK19iDL9ChGqY02nFjvWiVB4lOxgBHWN5mPorKKfFrUNB3wcxVD5FGFQ==",
   },
   "@fips/transport-ethernet": {
-    url: "https://github.com/mmalmi/fips-ts/releases/download/runtime-v0.0.68/fips-transport-ethernet-0.0.45.tgz",
+    url: "https://github.com/mmalmi/fips-ts/releases/download/runtime-v0.0.69/fips-transport-ethernet-0.0.46.tgz",
     integrity:
-      "sha512-6NNm/kldd8NVSv4KWa1Y9sno/PpUj6CbM416gHXqHW7U6P/ji+KhhtqW/23/6vBrMDEmCAGRD+naz2G1Yjl7Jw==",
+      "sha512-T6wd1+6ZQ54/sf4i+ppaGq6eYvNKr53pWHkwO/7sgGWDm3QzZjtjqJs+g2Fx1Jw9N4OMq2XzjgeC+Bv2lS94Yw==",
   },
   "@fips/transport-memory": {
-    url: "https://github.com/mmalmi/fips-ts/releases/download/runtime-v0.0.68/fips-transport-memory-0.0.23.tgz",
+    url: "https://github.com/mmalmi/fips-ts/releases/download/runtime-v0.0.69/fips-transport-memory-0.0.24.tgz",
     integrity:
-      "sha512-FafPQjUIfnpyzBx0Pec58/WKv3PCFPUf6WBwDJBVpbKDtci4Rrc3DLCrrxifIFCwy8tdI18WR9HtLruLdWCm7w==",
+      "sha512-3U4JERiu2ft18wtMu3wNExJ5RiRGiBag1dz+98lnHF3+8vehqc3H1UprgNE1sKZNBdm3212Q55YMDwtIFKnhuA==",
   },
   "@fips/tcp": {
     url: "https://github.com/mmalmi/fips-tcp/releases/download/fips-tcp-ts-v0.2.6/fips-tcp-0.2.6.tgz",
