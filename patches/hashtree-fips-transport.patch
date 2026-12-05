@@ -1,5 +1,5 @@
 diff --git a/dist/browserProvider.d.ts b/dist/browserProvider.d.ts
-index d7a6638..a8c57b0 100644
+index 70ab99c..8143969 100644
 --- a/dist/browserProvider.d.ts
 +++ b/dist/browserProvider.d.ts
 @@ -1,3 +1,5 @@
@@ -8,16 +8,16 @@ index d7a6638..a8c57b0 100644
  import { type FipsNostrPubsubClientOptions, type RuntimeSource } from 'nostr-pubsub';
  import { type Hash, type Store } from '@hashtree/core';
  import { FipsNode, type FipsIdentity, type Logger } from '@fips/core';
-@@ -41,6 +43,7 @@ export interface BrowserHashtreeFipsProvider extends HashtreeWorkerP2PProvider {
-     readonly node: FipsNode;
-     readonly localPeerId: string;
+@@ -50,6 +52,7 @@ export interface BrowserHashtreeFipsProvider extends HashtreeWorkerP2PProvider {
+     readonly router: P2PBlobRouter;
+     observePeerHint(peerId: string | undefined): void;
      listConnectedPeerIds(): string[];
 +    getNetworkStats(): BrowserNetworkSnapshot;
      readonly webRtcTransport: WebRtcTransport;
      readonly webSocketTransport?: WebSocketTransport;
      stop(): Promise<void>;
 diff --git a/dist/browserProvider.js b/dist/browserProvider.js
-index 3958d79..2a97bad 100644
+index 929585d..70ebb9c 100644
 --- a/dist/browserProvider.js
 +++ b/dist/browserProvider.js
 @@ -1,3 +1,4 @@
@@ -25,7 +25,7 @@ index 3958d79..2a97bad 100644
  import { FipsNostrPubsubClient, FipsNostrPubsubEventSource, openPublicPeerFeedSource, publicPeerSource } from 'nostr-pubsub';
  import { fromHex, toHex } from '@hashtree/core';
  import { FipsNode, identityFromSecretKey, } from '@fips/core';
-@@ -59,9 +60,12 @@ async function createBrowserProvider(options, { relays, webSocketTransport }) {
+@@ -60,9 +61,12 @@ async function createBrowserProvider(options, { relays, webSocketTransport }) {
          allowIncomingPeer: options.allowIncomingPeer,
          logger: options.logger,
      });
@@ -34,30 +34,30 @@ index 3958d79..2a97bad 100644
          identity,
 -        transports: webSocketTransport ? [webSocketTransport, webRtcTransport] : [webRtcTransport],
 +        transports: webSocketTransport
-+        ? [networkStats.observe(webSocketTransport), networkStats.observe(webRtcTransport)]
-+        : [networkStats.observe(webRtcTransport)],
++            ? [networkStats.observe(webSocketTransport), networkStats.observe(webRtcTransport)]
++            : [networkStats.observe(webRtcTransport)],
          forwarding: options.forwarding ?? true,
          routingMode: 'reply_learned',
          logger: options.logger,
-@@ -86,6 +90,7 @@ async function createBrowserProvider(options, { relays, webSocketTransport }) {
-         candidatePeerIds: listConnectedPeerIds,
+@@ -97,6 +101,7 @@ async function createBrowserProvider(options, { relays, webSocketTransport }) {
+         skipLocalCacheWrite: options.skipLocalCacheWrite,
      });
      const removePeerListener = node.on('peer', (data) => {
 +        networkStats.peer(data);
          const event = data;
          const peerId = event.peerId ?? event.remotePubkey.slice(2).toLowerCase();
          const path = `${event.remoteAddr.transport}:${event.remoteAddr.addr}`;
-@@ -102,6 +107,7 @@ async function createBrowserProvider(options, { relays, webSocketTransport }) {
+@@ -113,6 +118,7 @@ async function createBrowserProvider(options, { relays, webSocketTransport }) {
          stopped = true;
          removePeerListener();
          paths.clear();
 +        networkStats.clearPeers();
+         router.close();
          provider.close();
          await node.stop();
-     };
-@@ -118,6 +124,7 @@ async function createBrowserProvider(options, { relays, webSocketTransport }) {
-         node,
-         localPeerId: toHex(identity.publicKey),
+@@ -134,6 +140,7 @@ async function createBrowserProvider(options, { relays, webSocketTransport }) {
+         router,
+         observePeerHint: (peerId) => router.observePeerHint(peerId),
          listConnectedPeerIds,
 +        getNetworkStats: () => networkStats.snapshot(),
          webRtcTransport,
@@ -179,7 +179,7 @@ index 0000000..8e3b872
 +    }
 +}
 diff --git a/src/browserProvider.ts b/src/browserProvider.ts
-index 49a0147..4139706 100644
+index 0d3ba60..339633e 100644
 --- a/src/browserProvider.ts
 +++ b/src/browserProvider.ts
 @@ -1,3 +1,5 @@
@@ -188,15 +188,15 @@ index 49a0147..4139706 100644
  import { FipsNostrPubsubClient, FipsNostrPubsubEventSource, openPublicPeerFeedSource, publicPeerSource, type FipsNostrPubsubClientOptions, type RuntimeSource } from 'nostr-pubsub';
  import { fromHex, toHex, type Hash, type Store } from '@hashtree/core';
  import {
-@@ -65,6 +67,7 @@ export interface BrowserHashtreeFipsProvider extends HashtreeWorkerP2PProvider {
-   readonly node: FipsNode;
-   readonly localPeerId: string;
+@@ -74,6 +76,7 @@ export interface BrowserHashtreeFipsProvider extends HashtreeWorkerP2PProvider {
+   readonly router: P2PBlobRouter;
+   observePeerHint(peerId: string | undefined): void;
    listConnectedPeerIds(): string[];
 +  getNetworkStats(): BrowserNetworkSnapshot;
    readonly webRtcTransport: WebRtcTransport;
    readonly webSocketTransport?: WebSocketTransport;
    stop(): Promise<void>;
-@@ -124,9 +127,12 @@ async function createBrowserProvider(
+@@ -133,9 +136,12 @@ async function createBrowserProvider(
      allowIncomingPeer: options.allowIncomingPeer,
      logger: options.logger,
    });
@@ -210,25 +210,25 @@ index 49a0147..4139706 100644
      forwarding: options.forwarding ?? true,
      routingMode: 'reply_learned',
      logger: options.logger,
-@@ -150,6 +156,7 @@ async function createBrowserProvider(
-     candidatePeerIds: listConnectedPeerIds,
+@@ -169,6 +175,7 @@ async function createBrowserProvider(
+     skipLocalCacheWrite: options.skipLocalCacheWrite,
    });
    const removePeerListener = node.on('peer', (data) => {
 +    networkStats.peer(data);
      const event = data as PeerEvent & { peerId?: string };
      const peerId = event.peerId ?? event.remotePubkey.slice(2).toLowerCase();
      const path = `${event.remoteAddr.transport}:${event.remoteAddr.addr}`;
-@@ -164,6 +171,7 @@ async function createBrowserProvider(
+@@ -183,6 +190,7 @@ async function createBrowserProvider(
      stopped = true;
      removePeerListener();
      paths.clear();
 +    networkStats.clearPeers();
+     router.close();
      provider.close();
      await node.stop();
-   };
-@@ -179,6 +187,7 @@ async function createBrowserProvider(
-     node,
-     localPeerId: toHex(identity.publicKey),
+@@ -205,6 +213,7 @@ async function createBrowserProvider(
+     router,
+     observePeerHint: (peerId) => router.observePeerHint(peerId),
      listConnectedPeerIds,
 +    getNetworkStats: () => networkStats.snapshot(),
      webRtcTransport,
@@ -236,10 +236,10 @@ index 49a0147..4139706 100644
      stop,
 diff --git a/src/browserStats.ts b/src/browserStats.ts
 new file mode 100644
-index 0000000..423ccba
+index 0000000..99ffa46
 --- /dev/null
 +++ b/src/browserStats.ts
-@@ -0,0 +1,99 @@
+@@ -0,0 +1,100 @@
 +import type { PeerEvent, Transport, TransportAddress } from '@fips/core';
 +
 +export interface TrafficTotals {
@@ -339,3 +339,4 @@ index 0000000..423ccba
 +    };
 +  }
 +}
++
