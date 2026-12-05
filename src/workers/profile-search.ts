@@ -12,6 +12,8 @@ import {
 import {localBlocks} from "@/lib/fileStore"
 import {SearchIndex} from "@hashtree/index"
 import Fuse from "fuse.js"
+import type {Event} from "nostr-tools"
+import {verifyEvent} from "nostr-pubsub/verify"
 
 import {db} from "@/lib/nostr/cache"
 import {buildProfileSearchResult, type SearchResult} from "../utils/profileSearchData"
@@ -401,12 +403,18 @@ function decodeRemoteProfileEvent(
     }
   | undefined {
   const eventJson = new TextDecoder().decode(bytes)
-  const event = JSON.parse(eventJson) as {
-    pubkey?: string
-    content?: string
-    created_at?: number
+  const event = JSON.parse(eventJson) as Partial<Event>
+  if (
+    !event ||
+    typeof event !== "object" ||
+    event.kind !== 0 ||
+    typeof event.pubkey !== "string" ||
+    event.pubkey.toLowerCase() !== fallbackPubKey.toLowerCase() ||
+    !verifyEvent(event as Event)
+  ) {
+    return undefined
   }
-  const resolvedPubKey = event.pubkey || fallbackPubKey
+  const resolvedPubKey = event.pubkey
   const profile =
     typeof event.content === "string" ? JSON.parse(event.content) : undefined
   if (!profile || typeof profile !== "object") {

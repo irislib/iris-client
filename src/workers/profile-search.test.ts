@@ -1,5 +1,25 @@
 import {beforeEach, describe, expect, it, vi} from "vitest"
-import {nip19} from "nostr-tools"
+import {finalizeEvent, generateSecretKey, getEventHash, getPublicKey} from "nostr-tools"
+
+function signedProfileEvent(
+  secretKey: Uint8Array,
+  created_at: number,
+  profile: Record<string, unknown>
+) {
+  return finalizeEvent(
+    {
+      kind: 0,
+      created_at,
+      tags: [],
+      content: JSON.stringify(profile),
+    },
+    secretKey
+  )
+}
+
+function encodeEventBytes(event: unknown): Uint8Array {
+  return new TextEncoder().encode(JSON.stringify(event))
+}
 
 import {
   buildProfileSearchResult,
@@ -328,22 +348,20 @@ describe("profile search index", () => {
   it("queries remote hashtree profile search results when the local cache misses", async () => {
     vi.stubEnv("VITE_PROFILE_SEARCH_INDEX", "nhash1testprofileindex")
 
+    const remoteKey = generateSecretKey()
+    const remotePubKey = getPublicKey(remoteKey)
     searchLinksMock.mockResolvedValue([
       {
-        id: "pubkey-remote",
+        id: remotePubKey,
         cid: {hash: new Uint8Array([3]), key: new Uint8Array([4])},
         score: 2,
       },
     ])
     readFileMock.mockResolvedValue(
-      new TextEncoder().encode(
-        JSON.stringify({
-          pubkey: "pubkey-remote",
-          created_at: 321,
-          content: JSON.stringify({
-            display_name: "Remote Sirius",
-            nip05: "remote@iris.to",
-          }),
+      encodeEventBytes(
+        signedProfileEvent(remoteKey, 321, {
+          display_name: "Remote Sirius",
+          nip05: "remote@iris.to",
         })
       )
     )
@@ -355,11 +373,11 @@ describe("profile search index", () => {
     const second = await searchProfiles("remote")
 
     expect(first[0]?.item).toMatchObject({
-      pubKey: "pubkey-remote",
+      pubKey: remotePubKey,
       name: "Remote Sirius",
       created_at: 321,
     })
-    expect(second[0]?.item.pubKey).toBe("pubkey-remote")
+    expect(second[0]?.item.pubKey).toBe(remotePubKey)
     expect(readFileMock).toHaveBeenCalledTimes(1)
   })
 
@@ -395,6 +413,8 @@ describe("profile search index", () => {
       cachedAt: Date.now(),
     })
 
+    const liveKey = generateSecretKey()
+    const livePubKey = getPublicKey(liveKey)
     searchLinksMock.mockImplementation(async (root: {hash: Uint8Array}) => {
       if (root.hash[0] === 1) {
         return []
@@ -402,20 +422,16 @@ describe("profile search index", () => {
 
       return [
         {
-          id: "pubkey-live",
+          id: livePubKey,
           cid: {hash: new Uint8Array([3]), key: new Uint8Array([4])},
           score: 1,
         },
       ]
     })
     readFileMock.mockResolvedValue(
-      new TextEncoder().encode(
-        JSON.stringify({
-          pubkey: "pubkey-live",
-          created_at: 456,
-          content: JSON.stringify({
-            display_name: "Live Derek",
-          }),
+      encodeEventBytes(
+        signedProfileEvent(liveKey, 456, {
+          display_name: "Live Derek",
         })
       )
     )
@@ -433,7 +449,7 @@ describe("profile search index", () => {
     const results = await searchProfiles("derek")
 
     expect(results[0]?.item).toMatchObject({
-      pubKey: "pubkey-live",
+      pubKey: livePubKey,
       name: "Live Derek",
       created_at: 456,
     })
@@ -488,21 +504,19 @@ describe("profile search index", () => {
     vi.stubEnv("VITE_PROFILE_SEARCH_INDEX", "npub1owner/profile-search")
     vi.stubEnv("VITE_PROFILE_SEARCH_INDEX_SNAPSHOT", "nhash1snapshot")
 
+    const snapshotKey = generateSecretKey()
+    const snapshotPubKey = getPublicKey(snapshotKey)
     searchLinksMock.mockResolvedValue([
       {
-        id: "pubkey-snapshot",
+        id: snapshotPubKey,
         cid: {hash: new Uint8Array([3]), key: new Uint8Array([4])},
         score: 1,
       },
     ])
     readFileMock.mockResolvedValue(
-      new TextEncoder().encode(
-        JSON.stringify({
-          pubkey: "pubkey-snapshot",
-          created_at: 789,
-          content: JSON.stringify({
-            display_name: "Snapshot Sirius",
-          }),
+      encodeEventBytes(
+        signedProfileEvent(snapshotKey, 789, {
+          display_name: "Snapshot Sirius",
         })
       )
     )
@@ -516,7 +530,7 @@ describe("profile search index", () => {
     const results = await searchProfiles("sirius")
 
     expect(results[0]?.item).toMatchObject({
-      pubKey: "pubkey-snapshot",
+      pubKey: snapshotPubKey,
       name: "Snapshot Sirius",
       created_at: 789,
     })
@@ -562,6 +576,8 @@ describe("profile search index", () => {
       }
     })
 
+    const petriKey = generateSecretKey()
+    const petriPubKey = getPublicKey(petriKey)
     searchLinksMock.mockImplementation(async (root: {hash: Uint8Array}) => {
       if (root.hash[0] !== 1) {
         return []
@@ -569,20 +585,16 @@ describe("profile search index", () => {
 
       return [
         {
-          id: "pubkey-petri",
+          id: petriPubKey,
           cid: {hash: new Uint8Array([3]), key: new Uint8Array([4])},
           score: 1,
         },
       ]
     })
     readFileMock.mockResolvedValue(
-      new TextEncoder().encode(
-        JSON.stringify({
-          pubkey: "pubkey-petri",
-          created_at: 789,
-          content: JSON.stringify({
-            display_name: "Petri",
-          }),
+      encodeEventBytes(
+        signedProfileEvent(petriKey, 789, {
+          display_name: "Petri",
         })
       )
     )
@@ -596,7 +608,7 @@ describe("profile search index", () => {
     const results = await searchProfiles("petri")
 
     expect(results[0]?.item).toMatchObject({
-      pubKey: "pubkey-petri",
+      pubKey: petriPubKey,
       name: "Petri",
       created_at: 789,
     })
@@ -610,15 +622,15 @@ describe("profile search index", () => {
   it("fetches a wider remote candidate set so jack is not dropped outside the first 20 hits", async () => {
     vi.stubEnv("VITE_PROFILE_SEARCH_INDEX", "nhash1testprofileindex")
 
-    const jackPubKey = String(
-      nip19.decode("npub1sg6plzptd64u62a878hep2kev88swjh3tw00gjsfl8f237lmu63q0uf63m").data
-    )
+    const candidateKeys = Array.from({length: 64}, () => generateSecretKey())
+    const candidatePubKeys = candidateKeys.map((key) => getPublicKey(key))
+    const jackPubKey = candidatePubKeys[40]!
 
     searchLinksMock.mockImplementation(async (_root, _prefix, _query, options) => {
       expect(options).toEqual({limit: 64})
 
       return Array.from({length: 64}, (_, index) => ({
-        id: index === 40 ? jackPubKey : `pubkey-jack-${index}`,
+        id: candidatePubKeys[index]!,
         cid: {
           hash: new Uint8Array([index + 1]),
           key: new Uint8Array([index + 101]),
@@ -630,26 +642,18 @@ describe("profile search index", () => {
     readFileMock.mockImplementation(async (cid: {hash: Uint8Array}) => {
       const index = cid.hash[0] - 1
       if (index === 40) {
-        return new TextEncoder().encode(
-          JSON.stringify({
-            pubkey: jackPubKey,
-            created_at: 500,
-            content: JSON.stringify({
-              display_name: "jack",
-              name: "Jack Dorsey",
-              nip05: "jack@cash.app",
-            }),
+        return encodeEventBytes(
+          signedProfileEvent(candidateKeys[40]!, 500, {
+            display_name: "jack",
+            name: "Jack Dorsey",
+            nip05: "jack@cash.app",
           })
         )
       }
 
-      return new TextEncoder().encode(
-        JSON.stringify({
-          pubkey: `pubkey-jack-${index}`,
-          created_at: 100,
-          content: JSON.stringify({
-            display_name: `jack fan ${index}`,
-          }),
+      return encodeEventBytes(
+        signedProfileEvent(candidateKeys[index]!, 100, {
+          display_name: `jack fan ${index}`,
         })
       )
     })
@@ -700,9 +704,11 @@ describe("profile search index", () => {
 
     let resolveRemoteProfile: ((value: Uint8Array) => void) | null = null
 
+    const remoteMilKey = generateSecretKey()
+    const remoteMilPubKey = getPublicKey(remoteMilKey)
     searchLinksMock.mockResolvedValue([
       {
-        id: "pubkey-remote",
+        id: remoteMilPubKey,
         cid: {
           hash: new Uint8Array([1]),
           key: new Uint8Array([101]),
@@ -747,13 +753,9 @@ describe("profile search index", () => {
     })
 
     resolveRemoteProfile!(
-      new TextEncoder().encode(
-        JSON.stringify({
-          pubkey: "pubkey-remote",
-          created_at: 120,
-          content: JSON.stringify({
-            display_name: "mil remote",
-          }),
+      encodeEventBytes(
+        signedProfileEvent(remoteMilKey, 120, {
+          display_name: "mil remote",
         })
       )
     )
@@ -763,7 +765,7 @@ describe("profile search index", () => {
     expect(results).toHaveLength(2)
     expect(results.map((result) => result.item.pubKey)).toEqual([
       "pubkey-local",
-      "pubkey-remote",
+      remoteMilPubKey,
     ])
   })
 
@@ -772,11 +774,13 @@ describe("profile search index", () => {
 
     let resolveRemoteEvent: ((value: Uint8Array) => void) | null = null
 
+    const petriKey = generateSecretKey()
+    const petriPubKey = getPublicKey(petriKey)
     searchMock.mockResolvedValue([
       {
-        id: "pubkey-petri",
+        id: petriPubKey,
         value: JSON.stringify({
-          pubkey: "pubkey-petri",
+          pubkey: petriPubKey,
           name: "Petri",
           aliases: ["Petri Repo"],
           nip05: "petri",
@@ -831,7 +835,7 @@ describe("profile search index", () => {
 
     expect(results).toHaveLength(1)
     expect(results[0]?.item).toMatchObject({
-      pubKey: "pubkey-petri",
+      pubKey: petriPubKey,
       name: "Petri",
       aliases: ["Petri Repo"],
       nip05: "petri",
@@ -839,7 +843,7 @@ describe("profile search index", () => {
     })
     expect(updates).toContainEqual([
       {
-        pubKey: "pubkey-petri",
+        pubKey: petriPubKey,
         name: "Petri",
         picture: undefined,
         nip05: "petri",
@@ -849,16 +853,12 @@ describe("profile search index", () => {
     expect(readFileMock).toHaveBeenCalledTimes(1)
 
     resolveRemoteEvent!(
-      new TextEncoder().encode(
-        JSON.stringify({
-          pubkey: "pubkey-petri",
-          created_at: 222,
-          content: JSON.stringify({
-            display_name: "Petri",
-            name: "Petri Repo",
-            nip05: "petri@example.com",
-            picture: "https://cdn.iris.to/petri.png",
-          }),
+      encodeEventBytes(
+        signedProfileEvent(petriKey, 222, {
+          display_name: "Petri",
+          name: "Petri Repo",
+          nip05: "petri@example.com",
+          picture: "https://cdn.iris.to/petri.png",
         })
       )
     )
@@ -866,7 +866,7 @@ describe("profile search index", () => {
     await vi.waitFor(() => {
       expect(updates).toContainEqual([
         {
-          pubKey: "pubkey-petri",
+          pubKey: petriPubKey,
           name: "Petri",
           picture: "https://cdn.iris.to/petri.png",
           nip05: "petri",
@@ -874,6 +874,51 @@ describe("profile search index", () => {
         },
       ])
     })
+  })
+
+  it("rejects remote profile events with tampered hashes or invalid signatures", async () => {
+    vi.stubEnv("VITE_PROFILE_SEARCH_INDEX", "nhash1testprofileindex")
+
+    const aliceKey = generateSecretKey()
+    const bobKey = generateSecretKey()
+    const alicePubKey = getPublicKey(aliceKey)
+    const bobPubKey = getPublicKey(bobKey)
+
+    const aliceSigned = signedProfileEvent(aliceKey, 300, {display_name: "Alice"})
+    const aliceTamperedHash = {
+      ...aliceSigned,
+      content: JSON.stringify({display_name: "Mallory"}),
+    }
+
+    const bobSigned = signedProfileEvent(bobKey, 301, {display_name: "Bob"})
+    const bobUnsigned = {
+      pubkey: bobSigned.pubkey,
+      created_at: bobSigned.created_at,
+      kind: 0,
+      tags: [],
+      content: JSON.stringify({display_name: "Eve"}),
+    }
+    const bobBadSig = {
+      ...bobUnsigned,
+      id: getEventHash(bobUnsigned),
+      sig: `${bobSigned.sig.slice(0, -1)}${bobSigned.sig.endsWith("0") ? "1" : "0"}`,
+    }
+
+    searchLinksMock.mockResolvedValue([
+      {id: alicePubKey, cid: {hash: new Uint8Array([10])}, score: 2},
+      {id: bobPubKey, cid: {hash: new Uint8Array([11])}, score: 2},
+    ])
+    readFileMock.mockImplementation(async (cid: {hash: Uint8Array}) => {
+      return cid.hash[0] === 10
+        ? encodeEventBytes(aliceTamperedHash)
+        : encodeEventBytes(bobBadSig)
+    })
+
+    const {initSearchIndex, searchProfiles} = await loadProfileSearchModule()
+    initSearchIndex([])
+
+    await searchProfiles("mallory")
+    expect(profilesPutMock).not.toHaveBeenCalled()
   })
 
   it("feeds remote metadata hits back into the local Fuse index for later fuzzy queries", async () => {
