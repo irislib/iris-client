@@ -1,5 +1,6 @@
 import {readProfileFields, readRawProfileFields} from "@iris/profile-events"
-import {verifyEvent, type Event} from "nostr-tools/pure"
+import type {Event} from "nostr-tools/pure"
+import {verifyEvent} from "nostr-pubsub/verify"
 
 export type ProfileMetadata = Record<string, unknown>
 export type ProfileEditorField =

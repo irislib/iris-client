@@ -58,17 +58,19 @@ import type {SettingsState} from "../stores/settings"
 import {DEFAULT_WORKER_RELAYS, SEARCH_RELAYS} from "../shared/constants/relays"
 import {verifyRelayEvent, type WasmEventVerifier} from "./relay-signature-verifier"
 
-// WASM sig verification - nostr-wasm Nostr interface
-let wasmVerifier: WasmEventVerifier | null = null
+// WASM sig verification via nostr-pubsub/verify
+const wasmVerifier: WasmEventVerifier | null = null
 let wasmLoading = false
+let wasmWarmed = false
 let allowSearchRelays = false
 
 async function loadWasm() {
-  if (wasmVerifier || wasmLoading) return
+  if (wasmWarmed || wasmLoading) return
   wasmLoading = true
   try {
-    const {initNostrWasm} = await import("nostr-wasm")
-    wasmVerifier = await initNostrWasm()
+    const {warmupVerifier} = await import("nostr-pubsub/verify")
+    await warmupVerifier()
+    wasmWarmed = true
     log("[Relay Worker] WASM sig verifier loaded")
   } catch (err) {
     error("[Relay Worker] WASM load failed:", err)

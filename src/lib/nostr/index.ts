@@ -13,10 +13,10 @@ import {
   nip05,
   nip19,
   nip44,
-  verifyEvent,
   type Event,
   type Filter,
 } from "nostr-tools"
+import {verifyEvent} from "nostr-pubsub/verify"
 import {decode as decodeInvoice} from "light-bolt11-decoder"
 import {
   type NostrRuntimeOptions,

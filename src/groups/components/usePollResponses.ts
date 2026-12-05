@@ -1,5 +1,6 @@
 import {useCallback, useEffect, useState} from "react"
-import {verifyEvent, type Event} from "nostr-tools"
+import type {Event} from "nostr-tools"
+import {verifyEvent} from "nostr-pubsub/verify"
 import {CacheMode, type AppEvent, type EventSubscription} from "@/lib/nostr"
 import {nostr} from "@/utils/nostrClient"
 import {

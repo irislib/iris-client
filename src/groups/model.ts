@@ -11,7 +11,8 @@ import {
   type FactEventDraft,
   type NostrEvent,
 } from "nostr-social-graph"
-import {verifyEvent, type Filter} from "nostr-tools"
+import type {Filter} from "nostr-tools"
+import {verifyEvent} from "nostr-pubsub/verify"
 
 export const GROUP_FACT_KIND = FACT_OP_KIND
 export const GROUP_METADATA_KIND = FACT_SNAPSHOT_KIND

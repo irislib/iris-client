@@ -1,5 +1,5 @@
 import {useEffect, useState} from "react"
-import {verifyEvent} from "nostr-tools"
+import {verifyEvent} from "nostr-pubsub/verify"
 import type {AppEvent} from "@/lib/nostr"
 import {nostr} from "@/utils/nostrClient"
 import {

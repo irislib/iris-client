@@ -1,4 +1,5 @@
-import {verifyEvent, type Event} from "nostr-tools"
+import type {Event} from "nostr-tools"
+import {verifyEvent} from "nostr-pubsub/verify"
 import {liveQuery} from "dexie"
 import localforage from "localforage"
 import {getMainThreadDb} from "@/lib/nostr/db"

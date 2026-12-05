@@ -1,4 +1,5 @@
-import {verifyEvent, type Event} from "nostr-tools"
+import type {Event} from "nostr-tools"
+import {verifyEvent} from "nostr-pubsub/verify"
 import type {parseZapReceipt} from "@/utils/zapUtils"
 
 type Receipt = NonNullable<ReturnType<typeof parseZapReceipt>>

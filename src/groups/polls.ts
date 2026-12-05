@@ -1,5 +1,6 @@
 import {isPublicRelayUrl} from "@/lib/nostr/relayPolicy"
-import {verifyEvent, type Event as SignedEvent} from "nostr-tools"
+import type {Event as SignedEvent} from "nostr-tools"
+import {verifyEvent} from "nostr-pubsub/verify"
 
 /** NIP-88 poll semantics. Callers supply signature-verified events. */
 export const KIND_POLL = 1068

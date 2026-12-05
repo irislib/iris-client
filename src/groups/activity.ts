@@ -1,4 +1,5 @@
-import {verifyEvent, type Event} from "nostr-tools"
+import type {Event} from "nostr-tools"
+import {verifyEvent} from "nostr-pubsub/verify"
 import {groupAddress, groupTags, type GroupRef} from "./model"
 
 type TaggedEvent = {pubkey: string; tags: string[][]; rawEvent?: () => unknown}

@@ -1,4 +1,5 @@
-import {matchFilters, verifyEvent, type Event, type Filter} from "nostr-tools"
+import {matchFilters, type Event, type Filter} from "nostr-tools"
+import {verifyEvent} from "nostr-pubsub/verify"
 import {
   isPrivateRelayEvent,
   publicationLaneStore,
