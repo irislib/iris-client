@@ -15,7 +15,12 @@ const groupsManifest = isGroups
       name: appName,
       short_name: config.get<string>("appName"),
       description: aboutText,
-      icons: [{src: "./groups.svg", sizes: "any", type: "image/svg+xml", purpose: "any"}],
+      icons: [
+        {src: "./img/groups-192.png", sizes: "192x192", type: "image/png", purpose: "any"},
+        {src: "./img/groups-512.png", sizes: "512x512", type: "image/png", purpose: "any"},
+        {src: "./img/groups-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable"},
+        {src: "./groups.svg", sizes: "any", type: "image/svg+xml", purpose: "any"},
+      ],
     }
   : false
 
@@ -36,7 +41,7 @@ export default defineConfig({
               `name="description" content="${aboutText}"`
             )
             .replace('href="./favicon.svg"', 'href="./groups.svg"')
-            .replace('href="./img/apple-touch-icon.png"', `href=".${config.get("icon")}"`)
+            .replace('href="./img/apple-touch-icon.png"', 'href="./img/groups-180.png"')
             .replace('<link rel="manifest" href="./manifest.json" />', "")
         },
       },

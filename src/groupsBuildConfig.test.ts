@@ -45,6 +45,33 @@ describe("Groups build", () => {
     expect(iris.manifest).toBeUndefined()
   })
 
+  it("wires Groups PNG apple-touch-icon and manifest icons", async () => {
+    const {readFileSync} = await import("node:fs")
+    const source = `
+      import {resolveConfig} from "vite";
+      const config = await resolveConfig({logLevel: "silent"}, "build", "production");
+      const branding = config.plugins.find((plugin) => plugin.name === "app-branding");
+      const html = branding.transformIndexHtml.handler('<link rel="apple-touch-icon" href="./img/apple-touch-icon.png" />');
+      console.log(JSON.stringify({html}));
+    `
+    const res = JSON.parse(
+      execFileSync(process.execPath, ["--input-type=module", "-e", source], {
+        cwd: process.cwd(),
+        env: {...process.env, NODE_CONFIG_ENV: "groups"},
+        encoding: "utf8",
+      })
+    )
+    expect(res.html).toContain('href="./img/groups-180.png"')
+    const viteConfig = readFileSync(new URL("../vite.config.ts", import.meta.url), "utf8")
+    expect(viteConfig).toContain('./img/groups-192.png')
+    expect(viteConfig).toContain('./img/groups-512.png')
+    expect(viteConfig).toContain('./img/groups-maskable-512.png')
+    for (const file of ["groups-180.png", "groups-192.png", "groups-512.png", "groups-maskable-512.png"]) {
+      const bytes = readFileSync(new URL(`../public/img/${file}`, import.meta.url))
+      expect(bytes.subarray(0, 8)).toEqual(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))
+    }
+  })
+
   it("stops a Groups release when a validation step fails", async () => {
     // @ts-expect-error The release entry point is a plain Node script.
     const {runRelease} = await import("../scripts/release-groups.mjs")
