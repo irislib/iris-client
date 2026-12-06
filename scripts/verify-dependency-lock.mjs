@@ -43,9 +43,9 @@ const releases = {
       "sha512-UZy48N4j7GZVYkdwH0frLXgLiOIfB7XsUSo67ef6NdHrb3vjgNFF7vIRUH5nthEPHwn6WH1TiCiEYTofFndnlQ==",
   },
   "nostr-pubsub": {
-    url: "https://github.com/mmalmi/nostr-pubsub/releases/download/nostr-pubsub-ts-v0.5.51/nostr-pubsub-0.5.51.tgz",
+    url: "https://github.com/mmalmi/nostr-pubsub/releases/download/nostr-pubsub-ts-v0.5.52/nostr-pubsub-0.5.52.tgz",
     integrity:
-      "sha512-O4ri8hmZ38Q+CR3UhjTY668tJaVLktj6uC+yKBY6RqpM1PcWxbFH2Vrh6ZhwsO72ZWDeBGPeBLPB/or6Pt5DZg==",
+      "sha512-qwGxw9bL5W/5ialE9owQuBQoKytdluwMKoIbWXTjaxXBXLKn4xPMNJpzI1NgiEEJM2pb/e66XjAJlvGqev60cQ==",
   },
   "@hashtree/nostr": {
     url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.71/hashtree-nostr-0.2.15.tgz",
