@@ -48,9 +48,9 @@ const releases = {
       "sha512-erMcfS+TIOQXtIulV/F8IXet6ihjH9uYFFcQIRT7QEN+xl6X6QpnlfnhPX0Ko18LgmgrN7/rcpbWcLBN5jzXug==",
   },
   "@hashtree/worker": {
-    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.71/hashtree-worker-0.4.40.tgz",
+    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.72/hashtree-worker-0.4.41.tgz",
     integrity:
-      "sha512-2BcwoGD+nVgfF5jNygDlEy9NXARO/wmJFL+fEa/Bc/UGSyONKxBTrOTYTwOJrd3ZMVhHaxYj9f6xXAKEx7SHCQ==",
+      "sha512-Rj4wWDsDiMjWZFFFVkWR8Lo5H63DXCjw5DF5s4ur1QXRbya4Zr4rQT1XeZbzcgZ6DaUdnKx4WlxqwqXnBykjnA==",
   },
   "@hashtree/fips-transport": {
     url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.69/hashtree-fips-transport-0.5.10.tgz",
@@ -58,9 +58,9 @@ const releases = {
       "sha512-1USJwgvu5kSGxfiuTxWak0s2zlfpAWqwNwsohODYV6hial7P/++qqo6tc/jmf8gX942TYkETbq4j5AJ8zQ7Q4Q==",
   },
   "@hashtree/dexie": {
-    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.70/hashtree-dexie-0.1.17.tgz",
+    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.72/hashtree-dexie-0.1.18.tgz",
     integrity:
-      "sha512-OtvKor3FqBbkNNKdgCNzPr56jh5/qBgEbWkLJNMJUhykdVZPEn+m7lt8d5/9UXSie6q1bLgr2qm29MOZOR3YPg==",
+      "sha512-hOtLKDVpyjfCTc3psPzxCbZvNNIpSFajqoOQ7Wvql5AIusY90OEkX7MeSNwy8ui+Nf4n+WwzWTmjeyQ7CLx7+A==",
   },
   "@hashtree/core": {
     url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.71/hashtree-core-0.4.6.tgz",
