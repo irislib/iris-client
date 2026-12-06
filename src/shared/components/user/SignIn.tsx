@@ -6,6 +6,14 @@ import {useUserStore} from "@/stores/user"
 import {useUIStore} from "@/stores/ui"
 import classNames from "classnames"
 import {nostr} from "@/utils/nostrClient"
+import {
+  createSharedLoginSigner,
+  getSharedLoginClient,
+  isSharedLoginEnabled,
+  markLocalAccountSelected,
+  writeSharedLoginSelection,
+  type SharedLoginAccount,
+} from "@/utils/sharedLogin"
 import {NSEC_NPUB_REGEX, HEX_REGEX} from "@/utils/validation"
 
 interface SignInProps {
@@ -20,6 +28,7 @@ export default function SignIn({onClose}: SignInProps) {
 
   const [signerPending, setSignerPending] = useState(false)
   const [signerError, setSignerError] = useState("")
+  const [sharedAccounts, setSharedAccounts] = useState<SharedLoginAccount[]>([])
 
   const [extensionAvailable, setExtensionAvailable] = useState(hasExtension)
   useEffect(() => {
@@ -27,6 +36,52 @@ export default function SignIn({onClose}: SignInProps) {
     const timer = window.setInterval(() => setExtensionAvailable(hasExtension()), 500)
     return () => window.clearInterval(timer)
   }, [])
+
+  useEffect(() => {
+    if (!isSharedLoginEnabled()) return
+    let active = true
+    void getSharedLoginClient()
+      .listAccounts({timeoutMs: 3_500})
+      .then((accounts) => {
+        if (active) setSharedAccounts(accounts)
+      })
+      .catch(() => {
+        // Bridge blocked or offline.
+      })
+    return () => {
+      active = false
+    }
+  }, [])
+
+  async function sharedLogin(account: SharedLoginAccount) {
+    setSignerPending(true)
+    setSignerError("")
+    try {
+      const verifiedPubkey = await getSharedLoginClient().getPublicKey(account.pubkey)
+      nostr().signer = createSharedLoginSigner(verifiedPubkey)
+      localStorage.removeItem("cashu.ndk.privateKeySignerPrivateKey")
+      localStorage.setItem("cashu.ndk.pubkey", verifiedPubkey)
+      useUserStore.setState({
+        publicKey: verifiedPubkey,
+        privateKey: "",
+        remoteSigner: null,
+        nip07Login: false,
+        sharedLogin: true,
+        linkedDevice: false,
+      })
+      writeSharedLoginSelection({
+        kind: "shared",
+        pubkey: verifiedPubkey,
+        ...(account.name ? {name: account.name} : {}),
+      })
+      setShowLoginDialog(false)
+      onClose()
+    } catch {
+      setSignerError("Could not connect to Iris Login. Please try again.")
+    } finally {
+      setSignerPending(false)
+    }
+  }
 
   const pairing = useRef<AbortController | null>(null)
   useEffect(() => () => pairing.current?.abort(), [])
@@ -52,8 +107,10 @@ export default function SignIn({onClose}: SignInProps) {
         privateKey: "",
         remoteSigner: session,
         nip07Login: false,
+        sharedLogin: false,
         linkedDevice: false,
       })
+      markLocalAccountSelected(session.pubkey)
       setShowLoginDialog(false)
       onClose()
     } catch {
@@ -79,8 +136,10 @@ export default function SignIn({onClose}: SignInProps) {
             privateKey: "",
             remoteSigner: null,
             nip07Login: false,
+            sharedLogin: false,
             linkedDevice: false,
           })
+          markLocalAccountSelected(publicKey)
           setShowLoginDialog(false)
           onClose()
         }
@@ -97,8 +156,10 @@ export default function SignIn({onClose}: SignInProps) {
             publicKey,
             remoteSigner: null,
             nip07Login: false,
+            sharedLogin: false,
             linkedDevice: false,
           })
+          markLocalAccountSelected(publicKey)
           localStorage.setItem("cashu.ndk.privateKeySignerPrivateKey", hex)
           localStorage.setItem("cashu.ndk.pubkey", publicKey)
           setShowLoginDialog(false)
@@ -117,8 +178,10 @@ export default function SignIn({onClose}: SignInProps) {
             publicKey,
             remoteSigner: null,
             nip07Login: false,
+            sharedLogin: false,
             linkedDevice: false,
           })
+          markLocalAccountSelected(publicKey)
           localStorage.setItem("cashu.ndk.privateKeySignerPrivateKey", hex)
           localStorage.setItem("cashu.ndk.pubkey", publicKey)
           setShowLoginDialog(false)
@@ -142,8 +205,10 @@ export default function SignIn({onClose}: SignInProps) {
         privateKey: "",
         remoteSigner: null,
         nip07Login: true,
+        sharedLogin: false,
         linkedDevice: false,
       })
+      markLocalAccountSelected(publicKey)
       setShowLoginDialog(false)
       onClose()
     } catch (error) {
@@ -164,6 +229,17 @@ export default function SignIn({onClose}: SignInProps) {
         onSubmit={(e) => e.preventDefault()}
       >
         <h1 className="text-2xl font-bold">Sign in</h1>
+        {sharedAccounts.map((account) => (
+          <button
+            key={account.pubkey}
+            type="button"
+            className="btn btn-primary"
+            disabled={signerPending}
+            onClick={() => void sharedLogin(account)}
+          >
+            Continue as {account.name || `${account.npub.slice(0, 12)}...`} (Iris Login)
+          </button>
+        ))}
         <button
           type="button"
           className="btn btn-neutral"

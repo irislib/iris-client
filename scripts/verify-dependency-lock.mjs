@@ -7,6 +7,11 @@ const lockfile = await readFile(new URL("pnpm-lock.yaml", root), "utf8")
 const packages = lockfile.split("\npackages:\n")[1]?.split("\nsnapshots:\n")[0] ?? ""
 
 const releases = {
+  "@iris/identity": {
+    url: "https://github.com/mmalmi/iris-kit/releases/download/runtime-v0.2.25/iris-identity-0.5.3.tgz",
+    integrity:
+      "sha512-Ob6gFgfy2wqt5AweKqJq4ut+M5LiUQjnup7fLkZ5NegFStRBXkvkglcJAN6WT3wG28wGVc/aIX2+rOCU54YyKw==",
+  },
   "@iris/nostr-content": {
     url: "https://github.com/mmalmi/iris-kit/releases/download/runtime-v0.2.24/iris-nostr-content-0.1.0.tgz",
     integrity:

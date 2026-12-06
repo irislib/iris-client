@@ -5,6 +5,14 @@ import {bytesToHex} from "@noble/hashes/utils.js"
 import {useUserStore} from "@/stores/user"
 import {useUIStore} from "@/stores/ui"
 import {nostr} from "@/utils/nostrClient"
+import {
+  createSharedLoginSigner,
+  getSharedLoginClient,
+  isSharedLoginEnabled,
+  isSharedLoginUnavailableError,
+  markLocalAccountSelected,
+  writeSharedLoginSelection,
+} from "@/utils/sharedLogin"
 import {NSEC_NPUB_REGEX} from "@/utils/validation"
 
 interface SignUpProps {
@@ -13,6 +21,8 @@ interface SignUpProps {
 
 export default function SignUp({onClose}: SignUpProps) {
   const [newUserName, setNewUserName] = useState("")
+  const [creating, setCreating] = useState(false)
+  const [createError, setCreateError] = useState("")
   const {setShowLoginDialog} = useUIStore()
   const inputRef = useRef<HTMLInputElement>(null)
   const setState = useUserStore.setState
@@ -39,8 +49,10 @@ export default function SignUp({onClose}: SignUpProps) {
             privateKey: "", // No private key for view-only mode
             remoteSigner: null,
             nip07Login: false,
+            sharedLogin: false,
             linkedDevice: false,
           })
+          markLocalAccountSelected(publicKey)
           setShowLoginDialog(false)
           onClose()
         } catch (error) {
@@ -60,8 +72,10 @@ export default function SignUp({onClose}: SignUpProps) {
             publicKey,
             remoteSigner: null,
             nip07Login: false,
+            sharedLogin: false,
             linkedDevice: false,
           })
+          markLocalAccountSelected(publicKey)
 
           localStorage.setItem("cashu.ndk.privateKeySignerPrivateKey", privateKeyHex)
           localStorage.setItem("cashu.ndk.pubkey", publicKey)
@@ -82,45 +96,98 @@ export default function SignUp({onClose}: SignUpProps) {
   function handleKeyDown(e: KeyboardEvent<HTMLFormElement>) {
     if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
       e.preventDefault()
-      handleSubmit()
+      void handleSubmit()
     }
   }
 
-  function handleSubmit() {
-    nostr()
-    const sk = generateSecretKey()
-    const pk = getPublicKey(sk)
-    const npub = nip19.npubEncode(pk)
-    const privateKeyHex = bytesToHex(sk)
+  async function handleSubmit() {
+    if (creating) return
+    setCreating(true)
+    setCreateError("")
+    try {
+      nostr()
+      const trimmedName = newUserName.trim()
+      if (isSharedLoginEnabled()) {
+        try {
+          const created = await getSharedLoginClient().createAccount({
+            name: trimmedName || undefined,
+          })
+          const pk = created.pubkey
+          const npub = nip19.npubEncode(pk)
+          nostr().signer = createSharedLoginSigner(pk)
+          localStorage.removeItem("cashu.ndk.privateKeySignerPrivateKey")
+          localStorage.setItem("cashu.ndk.pubkey", pk)
+          setState({
+            privateKey: "",
+            publicKey: pk,
+            remoteSigner: null,
+            nip07Login: false,
+            sharedLogin: true,
+            walletConnect: true,
+            linkedDevice: false,
+          })
+          writeSharedLoginSelection({
+            kind: "shared",
+            pubkey: pk,
+            ...(trimmedName ? {name: trimmedName} : {}),
+          })
+          const profileEvent = new AppEvent(nostr())
+          profileEvent.kind = 0
+          profileEvent.content = JSON.stringify(
+            trimmedName ? {display_name: trimmedName, lud16: `${npub}@npub.cash`} : {}
+          )
+          void profileEvent.publish(undefined, undefined, undefined, {
+            skipContentTagging: true,
+          })
+          setShowLoginDialog(false)
+          return
+        } catch (err) {
+          if (!isSharedLoginUnavailableError(err)) {
+            setCreateError(
+              err instanceof Error ? err.message : "Could not create profile."
+            )
+            return
+          }
+          // Bridge unavailable or timed out: fall back to local key generation.
+        }
+      }
 
-    // Update user store directly
-    setState({
-      privateKey: privateKeyHex,
-      publicKey: pk,
-      remoteSigner: null,
-      nip07Login: false,
-      walletConnect: true,
-      linkedDevice: false,
-    })
+      const sk = generateSecretKey()
+      const pk = getPublicKey(sk)
+      const npub = nip19.npubEncode(pk)
+      const privateKeyHex = bytesToHex(sk)
 
-    // Keep these for backward compatibility
-    localStorage.setItem("cashu.ndk.privateKeySignerPrivateKey", privateKeyHex)
-    localStorage.setItem("cashu.ndk.pubkey", pk)
-    const privateKeySigner = new SecretKeySigner(privateKeyHex)
-    nostr().signer = privateKeySigner
+      // Update user store directly
+      setState({
+        privateKey: privateKeyHex,
+        publicKey: pk,
+        remoteSigner: null,
+        nip07Login: false,
+        sharedLogin: false,
+        walletConnect: true,
+        linkedDevice: false,
+      })
+      markLocalAccountSelected(pk)
 
-    // Even a nameless new identity needs an authoritative empty profile document
-    // so later edits never have to guess whether existing metadata failed to load.
-    const profileEvent = new AppEvent(nostr())
-    profileEvent.kind = 0
-    profileEvent.content = JSON.stringify(
-      newUserName.trim()
-        ? {display_name: newUserName.trim(), lud16: `${npub}@npub.cash`}
-        : {}
-    )
-    void profileEvent.publish(undefined, undefined, undefined, {skipContentTagging: true})
+      // Keep these for backward compatibility
+      localStorage.setItem("cashu.ndk.privateKeySignerPrivateKey", privateKeyHex)
+      localStorage.setItem("cashu.ndk.pubkey", pk)
+      const privateKeySigner = new SecretKeySigner(privateKeyHex)
+      nostr().signer = privateKeySigner
 
-    setShowLoginDialog(false)
+      // Even a nameless new identity needs an authoritative empty profile document
+      // so later edits never have to guess whether existing metadata failed to load.
+      const profileEvent = new AppEvent(nostr())
+      profileEvent.kind = 0
+      profileEvent.content = JSON.stringify(
+        trimmedName ? {display_name: trimmedName, lud16: `${npub}@npub.cash`} : {}
+      )
+      void profileEvent.publish(undefined, undefined, undefined, {skipContentTagging: true})
+
+      setShowLoginDialog(false)
+    } finally {
+      setCreating(false)
+    }
   }
 
   return (
@@ -129,7 +196,7 @@ export default function SignUp({onClose}: SignUpProps) {
         className="flex flex-col items-center gap-4 flex-wrap"
         onSubmit={(e) => {
           e.preventDefault()
-          handleSubmit()
+          void handleSubmit()
         }}
         onKeyDown={handleKeyDown}
       >
@@ -142,10 +209,16 @@ export default function SignUp({onClose}: SignUpProps) {
           type="text"
           placeholder="What's your name?"
           value={newUserName}
+          disabled={creating}
           onChange={(e) => onNameChange(e)}
         />
-        <button className="btn btn-primary" type="submit">
-          Create profile
+        {createError && (
+          <div role="alert" className="text-error text-sm text-center">
+            {createError}
+          </div>
+        )}
+        <button className="btn btn-primary" type="submit" disabled={creating}>
+          {creating ? "Creating..." : "Create profile"}
         </button>
       </form>
       <div

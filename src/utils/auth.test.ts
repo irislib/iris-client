@@ -11,6 +11,10 @@ describe("hasWriteAccessForState", () => {
     expect(hasWriteAccessForState({nip07Login: true})).toBe(true)
   })
 
+  it("returns true for shared login accounts", () => {
+    expect(hasWriteAccessForState({sharedLogin: true})).toBe(true)
+  })
+
   it("returns false without any signing capability", () => {
     expect(hasWriteAccessForState({})).toBe(false)
   })

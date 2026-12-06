@@ -5,6 +5,7 @@ type WriteAccessState = {
   remoteSigner?: {pubkey: string} | null
   privateKey?: string
   nip07Login?: boolean
+  sharedLogin?: boolean
   linkedDevice?: boolean
   publicKey?: string
 }
@@ -13,6 +14,7 @@ export function hasWriteAccessForState(state: WriteAccessState): boolean {
   return !!(
     state.privateKey ||
     state.nip07Login ||
+    state.sharedLogin ||
     state.linkedDevice ||
     (state.remoteSigner && state.remoteSigner.pubkey === state.publicKey)
   )

@@ -5,6 +5,7 @@ type InjectedNip07State = {
   publicKey?: string
   privateKey?: string
   nip07Login?: boolean
+  sharedLogin?: boolean
   linkedDevice?: boolean
   setPublicKey: (publicKey: string) => void
   setNip07Login: (nip07Login: boolean) => void
@@ -25,13 +26,14 @@ type MaybeAutoEnableInjectedNip07LoginOptions = {
 function hasAuthState(
   state: Pick<
     InjectedNip07State,
-    "publicKey" | "privateKey" | "nip07Login" | "linkedDevice"
+    "publicKey" | "privateKey" | "nip07Login" | "sharedLogin" | "linkedDevice"
   >
 ): boolean {
   return Boolean(
     state.publicKey?.trim() ||
     state.privateKey?.trim() ||
     state.nip07Login ||
+    state.sharedLogin ||
     state.linkedDevice
   )
 }
@@ -39,7 +41,7 @@ function hasAuthState(
 export function shouldAutoEnableInjectedNip07Login(
   state: Pick<
     InjectedNip07State,
-    "publicKey" | "privateKey" | "nip07Login" | "linkedDevice"
+    "publicKey" | "privateKey" | "nip07Login" | "sharedLogin" | "linkedDevice"
   >,
   runtime: InjectedNip07Runtime
 ): boolean {

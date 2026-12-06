@@ -14,6 +14,7 @@ import {confirm} from "@/utils/utils"
 import {closePrivateMessaging, revokeCurrentDevice} from "@/shared/services/PrivateChats"
 import {createDebugLogger} from "@/utils/createDebugLogger"
 import {DEBUG_NAMESPACES} from "@/utils/constants"
+import {clearLocalStoragePreservingSharedLogin} from "@/utils/sharedLogin"
 
 const {log, error} = createDebugLogger(DEBUG_NAMESPACES.UTILS)
 
@@ -78,7 +79,7 @@ function Logout() {
 
   async function cleanupStorage() {
     try {
-      localStorage.clear()
+      clearLocalStoragePreservingSharedLogin(true)
       await localforage.clear()
     } catch (err) {
       error("Error clearing storage:", err)

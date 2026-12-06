@@ -29,6 +29,7 @@ import {
 const {log, error} = createDebugLogger(DEBUG_NAMESPACES.UTILS)
 import {hasWriteAccess, shouldStartPrivateMessagingOnAuthChange} from "./utils/auth"
 import {maybeAutoEnableInjectedNip07Login} from "./utils/injectedNip07"
+import {maybeAutoEnableSharedLogin} from "./utils/sharedLogin"
 import {
   initAppKeysManager,
   initDelegateManager,
@@ -89,6 +90,7 @@ const initializeApp = async () => {
   setPrivateMessagingAvailable(privateMessagingAvailable)
   useDevicesStore.getState().setPrivateMessagingBlocked(!privateMessagingAvailable)
   void maybeAutoEnableInjectedNip07Login()
+  void maybeAutoEnableSharedLogin()
 
   // Start NostrClient initialization in background (non-blocking)
   import("@/utils/nostrClient").then(async ({initNostr}) => {

@@ -14,6 +14,7 @@ import {usePrivateMessagesStore} from "@/stores/privateMessages"
 import {useDraftStore} from "@/stores/draft"
 import {revokeCurrentDevice} from "@/shared/services/PrivateChats"
 import {createDebugLogger} from "@/utils/createDebugLogger"
+import {clearLocalStoragePreservingSharedLogin} from "@/utils/sharedLogin"
 
 const {log, error} = createDebugLogger(DEBUG_NAMESPACES.UTILS)
 
@@ -43,7 +44,7 @@ function DeleteAccount() {
 
   async function cleanupStorage() {
     try {
-      localStorage.clear()
+      clearLocalStoragePreservingSharedLogin(true)
       await localforage.clear()
     } catch (err) {
       error("Error clearing storage:", err)

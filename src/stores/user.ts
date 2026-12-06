@@ -25,6 +25,7 @@ interface UserState {
 
   remoteSigner: BrowserSignerSession | null
   nip07Login: boolean
+  sharedLogin: boolean
   linkedDevice: boolean
 
   DHTPublicKey: string
@@ -55,6 +56,7 @@ interface UserState {
   setPublicKey: (publicKey: string) => void
   setPrivateKey: (privateKey: string) => void
   setNip07Login: (nip07Login: boolean) => void
+  setSharedLogin: (sharedLogin: boolean) => void
   setLinkedDevice: (linkedDevice: boolean) => void
   setDHTPublicKey: (DHTPublicKey: string) => void
   setDHTPrivateKey: (DHTPrivateKey: string) => void
@@ -97,6 +99,7 @@ export const useUserStore = create<UserState>()(
         publicKey: "",
         privateKey: "",
         nip07Login: false,
+        sharedLogin: false,
         remoteSigner: null,
         linkedDevice: false,
         DHTPublicKey: "",
@@ -127,6 +130,7 @@ export const useUserStore = create<UserState>()(
         setPublicKey: (publicKey: string) => set({publicKey}),
         setPrivateKey: (privateKey: string) => set({privateKey}),
         setNip07Login: (nip07Login: boolean) => set({nip07Login}),
+        setSharedLogin: (sharedLogin: boolean) => set({sharedLogin}),
         setLinkedDevice: (linkedDevice: boolean) => set({linkedDevice}),
         setDHTPublicKey: (DHTPublicKey: string) => set({DHTPublicKey}),
         setDHTPrivateKey: (DHTPrivateKey: string) => set({DHTPrivateKey}),

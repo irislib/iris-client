@@ -6,6 +6,7 @@ import {
   listenForLinkInviteAcceptance,
 } from "@/shared/services/PrivateChats"
 import {nostr} from "@/utils/nostrClient"
+import {markLocalAccountSelected} from "@/utils/sharedLogin"
 import Icon from "@/shared/components/Icons/Icon"
 import {getShareableAppOrigin} from "@/utils/utils"
 import {withRecoveryMount} from "@/navigation/recoveryMount"
@@ -58,8 +59,10 @@ export default function LinkDevice({onBack}: LinkDeviceProps) {
                 privateKey: "",
                 remoteSigner: null,
                 nip07Login: false,
+                sharedLogin: false,
                 linkedDevice: true,
               })
+              markLocalAccountSelected(ownerPubkey)
 
               localStorage.removeItem("cashu.ndk.privateKeySignerPrivateKey")
               localStorage.removeItem("cashu.ndk.pubkey")

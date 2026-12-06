@@ -1,4 +1,5 @@
 import {createRemoteSigner} from "@/utils/remoteSigner"
+import {createSharedLoginSigner, isSharedLoginEnabled} from "@/utils/sharedLogin"
 import {relayHints} from "@/lib/nostr/relayPolicy"
 import NostrClient, {
   ClientOptions,
@@ -164,7 +165,7 @@ async function performInit(relayRuntime: RelayRuntimeConfig) {
   if (store.privateKey && typeof store.privateKey === "string") {
     try {
       privateKeySigner = new SecretKeySigner(store.privateKey)
-      if (!store.nip07Login) {
+      if (!store.nip07Login && !store.sharedLogin) {
         nostr.signer = privateKeySigner
       }
     } catch (e) {
@@ -176,6 +177,10 @@ async function performInit(relayRuntime: RelayRuntimeConfig) {
   if (store.nip07Login) {
     nip07Signer = new ExtensionSigner()
     nostr.signer = nip07Signer
+  }
+
+  if (store.sharedLogin && store.publicKey && isSharedLoginEnabled()) {
+    nostr.signer = createSharedLoginSigner(store.publicKey)
   }
 
   if (store.remoteSigner && store.remoteSigner.pubkey === store.publicKey) {
@@ -275,7 +280,7 @@ function watchLocalSettings(instance: NostrClient, relayRuntime: RelayRuntimeCon
       if (havePrivateKey) {
         try {
           privateKeySigner = new SecretKeySigner(state.privateKey)
-          if (!state.nip07Login) {
+          if (!state.nip07Login && !state.sharedLogin) {
             instance.signer = privateKeySigner
           }
         } catch (e) {
@@ -283,7 +288,7 @@ function watchLocalSettings(instance: NostrClient, relayRuntime: RelayRuntimeCon
         }
       } else {
         privateKeySigner = undefined
-        if (!state.nip07Login) {
+        if (!state.nip07Login && !state.sharedLogin) {
           instance.signer = undefined
         }
       }
@@ -295,6 +300,15 @@ function watchLocalSettings(instance: NostrClient, relayRuntime: RelayRuntimeCon
         state.publicKey !== prevState.publicKey
       ) {
         instance.signer = createRemoteSigner(state.remoteSigner)
+      }
+      nip07Signer = undefined
+    } else if (state.sharedLogin && state.publicKey && isSharedLoginEnabled()) {
+      if (
+        !prevState.sharedLogin ||
+        state.publicKey !== prevState.publicKey ||
+        !instance.signer
+      ) {
+        instance.signer = createSharedLoginSigner(state.publicKey)
       }
       nip07Signer = undefined
     } else if (state.nip07Login) {
