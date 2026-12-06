@@ -79,7 +79,7 @@ function Logout() {
 
   async function cleanupStorage() {
     try {
-      clearLocalStoragePreservingSharedLogin(true)
+      await clearLocalStoragePreservingSharedLogin(true)
       await localforage.clear()
     } catch (err) {
       error("Error clearing storage:", err)

@@ -1,16 +1,17 @@
 import {
-  applySharedLoginFlag,
-  createSharedLoginClient,
-  DEFAULT_SHARED_LOGIN_ORIGIN,
+  createSharedLoginAppHelper,
   getSharedLoginBackupUrl,
   IRIS_LOGIN_ENABLED_STORAGE_KEY,
-  isSharedLoginEnabled as isSharedLoginEnabledCore,
   isSharedLoginUnavailableError,
   readSharedLoginSelection,
+  SHARED_LOGIN_REMOTE_SIGNER_PERMISSIONS,
   writeSharedLoginSelection,
   type SharedLoginAccount,
+  type SharedLoginAppHelper,
   type SharedLoginClient,
+  type SharedLoginRemoteSignerSession,
   type SharedLoginSelection,
+  type SharedLoginStartupResolution,
   type SharedLoginStorage,
 } from "@iris/identity/sharedLogin"
 import {type Signer, User} from "@/lib/nostr"
@@ -22,12 +23,15 @@ export {
   IRIS_LOGIN_ENABLED_STORAGE_KEY,
   isSharedLoginUnavailableError,
   readSharedLoginSelection,
+  SHARED_LOGIN_REMOTE_SIGNER_PERMISSIONS,
   writeSharedLoginSelection,
   type SharedLoginAccount,
+  type SharedLoginAppHelper,
+  type SharedLoginClient,
+  type SharedLoginRemoteSignerSession,
   type SharedLoginSelection,
+  type SharedLoginStartupResolution,
 }
-
-let client: SharedLoginClient | null = null
 
 function readConfiguredSharedLoginOrigin(): string | undefined {
   const configured = import.meta.env?.VITE_IRIS_LOGIN_ORIGIN
@@ -36,18 +40,25 @@ function readConfiguredSharedLoginOrigin(): string | undefined {
     : undefined
 }
 
-function hasConfiguredSharedLoginOrigin(): boolean {
-  return readConfiguredSharedLoginOrigin() !== undefined
+function createDefaultHelper(): SharedLoginAppHelper {
+  return createSharedLoginAppHelper({
+    origin: readConfiguredSharedLoginOrigin(),
+  })
+}
+
+export let sharedLogin: SharedLoginAppHelper = createDefaultHelper()
+
+export function setSharedLoginForTests(next: SharedLoginAppHelper | null): void {
+  sharedLogin.destroy()
+  sharedLogin = next ?? createDefaultHelper()
 }
 
 export function getSharedLoginOrigin(): string {
-  return readConfiguredSharedLoginOrigin() ?? DEFAULT_SHARED_LOGIN_ORIGIN
+  return sharedLogin.getOrigin()
 }
 
 export function isSharedLoginEnabled(storage?: SharedLoginStorage | null): boolean {
-  return isSharedLoginEnabledCore(storage, {
-    defaultEnabled: hasConfiguredSharedLoginOrigin() ? true : undefined,
-  })
+  return sharedLogin.isEnabled(storage)
 }
 
 export function initSharedLoginFlag(): boolean {
@@ -55,33 +66,15 @@ export function initSharedLoginFlag(): boolean {
     typeof window !== "undefined" && typeof window.location?.href === "string"
       ? window.location.href
       : ""
-  const result = applySharedLoginFlag({
-    href,
-    defaultEnabled: hasConfiguredSharedLoginOrigin() ? true : undefined,
-  })
-  if (!result.enabled) {
-    destroySharedLoginClient()
-  }
-  return result.enabled
+  return sharedLogin.initFlag({href})
 }
 
 export function getSharedLoginClient(): SharedLoginClient {
-  if (!isSharedLoginEnabled()) {
-    throw new Error("Shared login is disabled.")
-  }
-  if (!client) {
-    client = createSharedLoginClient({
-      origin: getSharedLoginOrigin(),
-    })
-  }
-  return client
+  return sharedLogin.getClient()
 }
 
 export function destroySharedLoginClient(): void {
-  if (client) {
-    client.destroy()
-    client = null
-  }
+  sharedLogin.destroy()
 }
 
 export function createSharedLoginSigner(pubkey: string): Signer {
@@ -90,7 +83,7 @@ export function createSharedLoginSigner(pubkey: string): Signer {
     user: async () => new User({pubkey: normalizedPubkey}),
     sign: async (event: Event) => {
       if (event.pubkey !== normalizedPubkey) throw new Error("Signer profile changed")
-      const eventSigner = getSharedLoginClient().createEventSigner(normalizedPubkey)
+      const eventSigner = sharedLogin.createEventSigner(normalizedPubkey)
       const signed = await eventSigner.signEvent({
         kind: event.kind,
         created_at: event.created_at,
@@ -103,30 +96,32 @@ export function createSharedLoginSigner(pubkey: string): Signer {
       if (scheme !== "nip44") {
         throw new Error("This signer supports NIP-44 encryption")
       }
-      const eventSigner = getSharedLoginClient().createEventSigner(normalizedPubkey)
+      const eventSigner = sharedLogin.createEventSigner(normalizedPubkey)
       return eventSigner.nip44Encrypt(recipient.pubkey, value)
     },
     decrypt: async (sender, value, scheme = "nip44") => {
       if (scheme !== "nip44") {
         throw new Error("This signer supports NIP-44 decryption")
       }
-      const eventSigner = getSharedLoginClient().createEventSigner(normalizedPubkey)
+      const eventSigner = sharedLogin.createEventSigner(normalizedPubkey)
       return eventSigner.nip44Decrypt(sender.pubkey, value)
     },
   }
 }
 
 export function markLocalAccountSelected(pubkey: string): void {
-  if (!isSharedLoginEnabled()) return
-  writeSharedLoginSelection({kind: "local", pubkey})
+  if (!sharedLogin.isEnabled()) return
+  sharedLogin.selectLocalAccount(pubkey)
 }
 
-export function clearLocalStoragePreservingSharedLogin(markSignedOut: boolean): void {
+export async function clearLocalStoragePreservingSharedLogin(
+  markSignedOut: boolean
+): Promise<void> {
   let savedFlag: string | null = null
   let wasEnabled = false
   try {
     savedFlag = localStorage.getItem(IRIS_LOGIN_ENABLED_STORAGE_KEY)
-    wasEnabled = isSharedLoginEnabled()
+    wasEnabled = sharedLogin.isEnabled()
   } catch {
     // Storage access is best-effort.
   }
@@ -135,11 +130,11 @@ export function clearLocalStoragePreservingSharedLogin(markSignedOut: boolean): 
     if (savedFlag !== null) {
       localStorage.setItem(IRIS_LOGIN_ENABLED_STORAGE_KEY, savedFlag)
     }
-    if (markSignedOut && wasEnabled) {
-      writeSharedLoginSelection({kind: "signed_out"})
-    }
   } catch {
     // Storage access is best-effort.
+  }
+  if (markSignedOut && wasEnabled) {
+    await sharedLogin.signOut()
   }
 }
 
@@ -152,7 +147,8 @@ type SharedLoginBootstrapState = {
   remoteSigner?: {pubkey: string} | null
 }
 
-function hasExistingAuthState(state: SharedLoginBootstrapState): boolean {
+function hasExistingLocalAuthState(state: SharedLoginBootstrapState): boolean {
+  if (state.sharedLogin) return false
   return Boolean(
     state.publicKey?.trim() ||
     state.privateKey?.trim() ||
@@ -174,9 +170,7 @@ type MaybeAutoEnableSharedLoginOptions = {
   }) => void
   initFlag?: () => boolean
   isEnabled?: () => boolean
-  readSelection?: () => SharedLoginSelection | null
-  writeSelection?: (selection: SharedLoginSelection | null) => void
-  listAccounts?: () => Promise<SharedLoginAccount[]>
+  resolveStartupSession?: SharedLoginAppHelper["resolveStartupSession"]
   storage?: Pick<Storage, "setItem" | "removeItem"> | null
 }
 
@@ -184,19 +178,15 @@ export async function maybeAutoEnableSharedLogin(
   options: MaybeAutoEnableSharedLoginOptions = {}
 ): Promise<boolean> {
   const initFlag = options.initFlag ?? initSharedLoginFlag
-  const isEnabled = options.isEnabled ?? (() => isSharedLoginEnabled())
+  const isEnabled = options.isEnabled ?? (() => sharedLogin.isEnabled())
   const getState = options.getState ?? (() => useUserStore.getState())
   const setState =
     options.setState ??
     ((partial) => {
       useUserStore.setState(partial)
     })
-  const readSelection = options.readSelection ?? (() => readSharedLoginSelection())
-  const writeSelection =
-    options.writeSelection ?? ((selection) => writeSharedLoginSelection(selection))
-  const listAccounts =
-    options.listAccounts ??
-    (() => getSharedLoginClient().listAccounts({timeoutMs: 3_500}))
+  const resolveStartupSession =
+    options.resolveStartupSession ?? ((opts) => sharedLogin.resolveStartupSession(opts))
   const storage =
     options.storage === undefined
       ? typeof localStorage !== "undefined"
@@ -209,70 +199,84 @@ export async function maybeAutoEnableSharedLogin(
 
   if (!enabled || !isEnabled()) {
     if (initialState.sharedLogin) {
-      useUserStore.getState().setSharedLogin(false)
+      if (options.setState) {
+        setState({
+          publicKey: initialState.publicKey ?? "",
+          privateKey: initialState.privateKey ?? "",
+          remoteSigner: null,
+          nip07Login: Boolean(initialState.nip07Login),
+          sharedLogin: false,
+          linkedDevice: Boolean(initialState.linkedDevice),
+        })
+      } else {
+        useUserStore.getState().setSharedLogin(false)
+      }
     }
     return false
   }
 
-  // Never clobber an existing logged-in account (including persisted myPubKey).
-  if (hasExistingAuthState(initialState)) {
+  // Never clobber an existing local logged-in account (including persisted myPubKey).
+  if (hasExistingLocalAuthState(initialState)) {
     return false
   }
 
-  const selection = readSelection()
-  if (selection?.kind === "signed_out" || selection?.kind === "local") {
-    return false
-  }
+  const currentAccountKind =
+    initialState.sharedLogin && initialState.publicKey?.trim() ? "shared" : "none"
+  const currentPubkey =
+    currentAccountKind === "shared" ? (initialState.publicKey?.trim() ?? null) : null
 
-  let sharedAccounts: SharedLoginAccount[]
+  let resolution: SharedLoginStartupResolution
   try {
-    sharedAccounts = await listAccounts()
+    resolution = await resolveStartupSession({
+      currentAccountKind,
+      currentPubkey,
+      timeoutMs: 3_500,
+    })
   } catch {
-    // Bridge blocked, offline, or slow: keep browsing and login dialog usable.
     return false
   }
 
   if (!isEnabled()) return false
   const latestState = getState()
-  if (hasExistingAuthState(latestState)) {
-    return false
-  }
-  const latestSelection = readSelection()
-  if (latestSelection?.kind === "signed_out" || latestSelection?.kind === "local") {
+  if (hasExistingLocalAuthState(latestState)) {
     return false
   }
 
-  const preferred =
-    latestSelection?.kind === "shared"
-      ? sharedAccounts.find((account) => account.pubkey === latestSelection.pubkey)
-      : undefined
-  const target = preferred ?? sharedAccounts.at(-1)
-  if (!target) {
-    if (latestSelection?.kind === "shared") {
-      writeSelection(null)
+  if (resolution.action === "activate") {
+    try {
+      storage?.removeItem("cashu.ndk.privateKeySignerPrivateKey")
+      storage?.setItem("cashu.ndk.pubkey", resolution.account.pubkey)
+    } catch {
+      // Storage access is best-effort.
     }
-    return false
+
+    setState({
+      publicKey: resolution.account.pubkey,
+      privateKey: "",
+      remoteSigner: null,
+      nip07Login: false,
+      sharedLogin: true,
+      linkedDevice: false,
+    })
+    return true
   }
 
-  try {
-    storage?.removeItem("cashu.ndk.privateKeySignerPrivateKey")
-    storage?.setItem("cashu.ndk.pubkey", target.pubkey)
-  } catch {
-    // Storage access is best-effort.
+  if (resolution.action === "sign_out" && latestState.sharedLogin) {
+    try {
+      storage?.removeItem("cashu.ndk.privateKeySignerPrivateKey")
+      storage?.removeItem("cashu.ndk.pubkey")
+    } catch {
+      // Storage access is best-effort.
+    }
+    setState({
+      publicKey: "",
+      privateKey: "",
+      remoteSigner: null,
+      nip07Login: false,
+      sharedLogin: false,
+      linkedDevice: false,
+    })
   }
 
-  setState({
-    publicKey: target.pubkey,
-    privateKey: "",
-    remoteSigner: null,
-    nip07Login: false,
-    sharedLogin: true,
-    linkedDevice: false,
-  })
-  writeSelection({
-    kind: "shared",
-    pubkey: target.pubkey,
-    ...(target.name ? {name: target.name} : {}),
-  })
-  return true
+  return false
 }

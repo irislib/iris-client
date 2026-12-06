@@ -8,10 +8,9 @@ import classNames from "classnames"
 import {nostr} from "@/utils/nostrClient"
 import {
   createSharedLoginSigner,
-  getSharedLoginClient,
-  isSharedLoginEnabled,
   markLocalAccountSelected,
-  writeSharedLoginSelection,
+  sharedLogin,
+  SHARED_LOGIN_REMOTE_SIGNER_PERMISSIONS,
   type SharedLoginAccount,
 } from "@/utils/sharedLogin"
 import {NSEC_NPUB_REGEX, HEX_REGEX} from "@/utils/validation"
@@ -38,12 +37,12 @@ export default function SignIn({onClose}: SignInProps) {
   }, [])
 
   useEffect(() => {
-    if (!isSharedLoginEnabled()) return
+    if (!sharedLogin.isEnabled()) return
     let active = true
-    void getSharedLoginClient()
-      .listAccounts({timeoutMs: 3_500})
-      .then((accounts) => {
-        if (active) setSharedAccounts(accounts)
+    void sharedLogin
+      .getSession({timeoutMs: 3_500})
+      .then((session) => {
+        if (active) setSharedAccounts(session.accounts)
       })
       .catch(() => {
         // Bridge blocked or offline.
@@ -53,29 +52,32 @@ export default function SignIn({onClose}: SignInProps) {
     }
   }, [])
 
-  async function sharedLogin(account: SharedLoginAccount) {
+  function activateSharedAccount(pubkey: string) {
+    nostr().signer = createSharedLoginSigner(pubkey)
+    localStorage.removeItem("cashu.ndk.privateKeySignerPrivateKey")
+    localStorage.setItem("cashu.ndk.pubkey", pubkey)
+    useUserStore.setState({
+      publicKey: pubkey,
+      privateKey: "",
+      remoteSigner: null,
+      nip07Login: false,
+      sharedLogin: true,
+      linkedDevice: false,
+    })
+    setShowLoginDialog(false)
+    onClose()
+  }
+
+  async function loginWithSharedAccount(account: SharedLoginAccount) {
     setSignerPending(true)
     setSignerError("")
     try {
-      const verifiedPubkey = await getSharedLoginClient().getPublicKey(account.pubkey)
-      nostr().signer = createSharedLoginSigner(verifiedPubkey)
-      localStorage.removeItem("cashu.ndk.privateKeySignerPrivateKey")
-      localStorage.setItem("cashu.ndk.pubkey", verifiedPubkey)
-      useUserStore.setState({
-        publicKey: verifiedPubkey,
-        privateKey: "",
-        remoteSigner: null,
-        nip07Login: false,
-        sharedLogin: true,
-        linkedDevice: false,
-      })
-      writeSharedLoginSelection({
-        kind: "shared",
-        pubkey: verifiedPubkey,
-        ...(account.name ? {name: account.name} : {}),
-      })
-      setShowLoginDialog(false)
-      onClose()
+      const verifiedPubkey = await sharedLogin.getClient().getPublicKey(account.pubkey)
+      await sharedLogin.selectSharedAccount(
+        verifiedPubkey,
+        account.name ? {name: account.name} : undefined
+      )
+      activateSharedAccount(verifiedPubkey)
     } catch {
       setSignerError("Could not connect to Iris Login. Please try again.")
     } finally {
@@ -97,9 +99,19 @@ export default function SignIn({onClose}: SignInProps) {
       const session = await requestBrowserSigner({
         name: CONFIG.appName,
         signal: controller.signal,
-        permissions: "sign_event,nip44_encrypt,nip44_decrypt",
+        permissions: SHARED_LOGIN_REMOTE_SIGNER_PERMISSIONS,
       })
       if (!session || controller.signal.aborted) return
+      if (sharedLogin.isEnabled()) {
+        const shared = await sharedLogin.importRemoteSigner(session, {
+          signal: controller.signal,
+        })
+        if (controller.signal.aborted) return
+        if (shared) {
+          activateSharedAccount(shared.pubkey)
+          return
+        }
+      }
       localStorage.removeItem("cashu.ndk.privateKeySignerPrivateKey")
       localStorage.setItem("cashu.ndk.pubkey", session.pubkey)
       useUserStore.setState({
@@ -122,72 +134,74 @@ export default function SignIn({onClose}: SignInProps) {
   }
 
   useEffect(() => {
-    if (
-      inputPrivateKey &&
-      (inputPrivateKey.match(NSEC_NPUB_REGEX) || inputPrivateKey.match(HEX_REGEX))
-    ) {
-      if (inputPrivateKey && typeof inputPrivateKey === "string") {
-        // Handle npub (public key only - view mode)
-        if (inputPrivateKey.indexOf("npub1") === 0) {
-          const decoded = nip19.decode(inputPrivateKey)
-          const publicKey = decoded.data as string
-          useUserStore.setState({
-            publicKey,
-            privateKey: "",
-            remoteSigner: null,
-            nip07Login: false,
-            sharedLogin: false,
-            linkedDevice: false,
-          })
-          markLocalAccountSelected(publicKey)
-          setShowLoginDialog(false)
-          onClose()
+    const trimmed = inputPrivateKey.trim()
+    if (!trimmed || (!trimmed.match(NSEC_NPUB_REGEX) && !trimmed.match(HEX_REGEX))) {
+      return
+    }
+    // Handle npub (public key only - view mode, always local)
+    if (trimmed.startsWith("npub1")) {
+      const decoded = nip19.decode(trimmed)
+      const publicKey = decoded.data as string
+      useUserStore.setState({
+        publicKey,
+        privateKey: "",
+        remoteSigner: null,
+        nip07Login: false,
+        sharedLogin: false,
+        linkedDevice: false,
+      })
+      markLocalAccountSelected(publicKey)
+      setShowLoginDialog(false)
+      onClose()
+      return
+    }
+    // Handle nsec or 64-char hex secret key
+    let cancelled = false
+    void (async () => {
+      setSignerPending(true)
+      setSignerError("")
+      try {
+        if (sharedLogin.isEnabled()) {
+          const shared = await sharedLogin.importNsec(trimmed)
+          if (cancelled) return
+          if (shared) {
+            activateSharedAccount(shared.pubkey)
+            return
+          }
         }
-        // Handle nsec (private key)
-        else if (inputPrivateKey.indexOf("nsec1") === 0) {
-          const bytes = nip19.decode(inputPrivateKey).data as Uint8Array
-          const hex = bytesToHex(bytes)
-          const privateKeySigner = new SecretKeySigner(hex)
-          nostr().signer = privateKeySigner
-          const publicKey = getPublicKey(bytes)
+        const bytes = trimmed.startsWith("nsec1")
+          ? (nip19.decode(trimmed).data as Uint8Array)
+          : hexToBytes(trimmed)
+        const hex = bytesToHex(bytes)
+        const publicKey = getPublicKey(bytes)
+        bytes.fill(0)
+        if (cancelled) return
+        const privateKeySigner = new SecretKeySigner(hex)
+        nostr().signer = privateKeySigner
 
-          useUserStore.setState({
-            privateKey: hex,
-            publicKey,
-            remoteSigner: null,
-            nip07Login: false,
-            sharedLogin: false,
-            linkedDevice: false,
-          })
-          markLocalAccountSelected(publicKey)
-          localStorage.setItem("cashu.ndk.privateKeySignerPrivateKey", hex)
-          localStorage.setItem("cashu.ndk.pubkey", publicKey)
-          setShowLoginDialog(false)
-          onClose()
+        useUserStore.setState({
+          privateKey: hex,
+          publicKey,
+          remoteSigner: null,
+          nip07Login: false,
+          sharedLogin: false,
+          linkedDevice: false,
+        })
+        markLocalAccountSelected(publicKey)
+        localStorage.setItem("cashu.ndk.privateKeySignerPrivateKey", hex)
+        localStorage.setItem("cashu.ndk.pubkey", publicKey)
+        setShowLoginDialog(false)
+        onClose()
+      } catch (error) {
+        if (!cancelled) {
+          setSignerError(error instanceof Error ? error.message : "Invalid secret key.")
         }
-        // Handle hex (assume private key)
-        else if (inputPrivateKey.match(HEX_REGEX)) {
-          const bytes = hexToBytes(inputPrivateKey)
-          const hex = bytesToHex(bytes)
-          const privateKeySigner = new SecretKeySigner(hex)
-          nostr().signer = privateKeySigner
-          const publicKey = getPublicKey(bytes)
-
-          useUserStore.setState({
-            privateKey: hex,
-            publicKey,
-            remoteSigner: null,
-            nip07Login: false,
-            sharedLogin: false,
-            linkedDevice: false,
-          })
-          markLocalAccountSelected(publicKey)
-          localStorage.setItem("cashu.ndk.privateKeySignerPrivateKey", hex)
-          localStorage.setItem("cashu.ndk.pubkey", publicKey)
-          setShowLoginDialog(false)
-          onClose()
-        }
+      } finally {
+        if (!cancelled) setSignerPending(false)
       }
+    })()
+    return () => {
+      cancelled = true
     }
   }, [inputPrivateKey, onClose, setShowLoginDialog])
 
@@ -198,8 +212,16 @@ export default function SignIn({onClose}: SignInProps) {
       setExtensionAvailable(false)
       return
     }
+    setSignerPending(true)
     try {
       const publicKey = await provider.getPublicKey()
+      if (sharedLogin.isEnabled()) {
+        const shared = await sharedLogin.registerExtension({pubkey: publicKey})
+        if (shared) {
+          activateSharedAccount(shared.pubkey)
+          return
+        }
+      }
       useUserStore.setState({
         publicKey,
         privateKey: "",
@@ -215,6 +237,8 @@ export default function SignIn({onClose}: SignInProps) {
       setSignerError(
         error instanceof Error ? error.message : "Extension login was declined."
       )
+    } finally {
+      setSignerPending(false)
     }
   }
 
@@ -235,7 +259,7 @@ export default function SignIn({onClose}: SignInProps) {
             type="button"
             className="btn btn-primary"
             disabled={signerPending}
-            onClick={() => void sharedLogin(account)}
+            onClick={() => void loginWithSharedAccount(account)}
           >
             Continue as {account.name || `${account.npub.slice(0, 12)}...`} (Iris Login)
           </button>
@@ -250,7 +274,12 @@ export default function SignIn({onClose}: SignInProps) {
         </button>
         {signerError && <div role="alert">{signerError}</div>}
         {extensionAvailable && (
-          <button type="button" className="btn btn-primary" onClick={extensionLogin}>
+          <button
+            type="button"
+            className="btn btn-primary"
+            disabled={signerPending}
+            onClick={extensionLogin}
+          >
             Nostr Extension Login
           </button>
         )}
