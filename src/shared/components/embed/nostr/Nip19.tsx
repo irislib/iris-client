@@ -1,3 +1,4 @@
+import {parseNostrEntityInput} from "@iris/nostr-content/references"
 import {nip19} from "nostr-tools"
 import {useState, useEffect, type ReactNode} from "react"
 
@@ -53,42 +54,45 @@ function Naddr({naddr, data}: {naddr: string; data: nip19.AddressPointer}) {
 }
 
 const NostrUser: Embed = {
-  regex: /\b(?:nostr:)?(n(?:event|profile|addr)1[a-zA-Z0-9]{10,})\b/g,
+  regex:
+    /((?:(?<![a-zA-Z0-9_])nostr:@?|(?<![a-zA-Z0-9._+/-])@|(?<![a-zA-Z0-9_@:/.-]))n(?:event|profile|addr)1[023456789acdefghjklmnpqrstuvwxyz]{8,})(?![a-zA-Z0-9])/gi,
   component: ({match, event}) => {
-    try {
-      const {type, data} = nip19.decode(match.replace(/^nostr:/, ""))
-      if (type === "nprofile") {
-        return (
-          <ProfileLink pubKey={data.pubkey} className="link link-info">
-            <Name pubKey={data.pubkey} />
-          </ProfileLink>
-        )
-      } else if (type === "nevent") {
-        // same as note
-        const authorHints = data.author ? [data.author] : undefined
-        return (
-          <div className="px-4">
-            <FeedItem
-              eventId={data.id}
-              authorHints={authorHints}
-              relayHints={[
-                ...(data.relays ?? []),
-                ...(event?.tags
-                  .filter((tag) => ["e", "q"].includes(tag[0]) && tag[1] === data.id)
-                  .map((tag) => tag[2])
-                  .filter(Boolean) ?? []),
-              ]}
-              showActions={false}
-              showRepliedTo={false}
-              asEmbed={true}
-            />
-          </div>
-        )
-      } else if (type === "naddr") {
-        return <Naddr key={match} data={data} naddr={match} />
+    const decoded = parseNostrEntityInput(match)
+    if (decoded?.type === "nprofile") {
+      return (
+        <ProfileLink pubKey={decoded.pubkey} className="link link-info">
+          <Name pubKey={decoded.pubkey} />
+        </ProfileLink>
+      )
+    } else if (decoded?.type === "nevent") {
+      // same as note
+      const authorHints = decoded.author ? [decoded.author] : undefined
+      return (
+        <div className="px-4">
+          <FeedItem
+            eventId={decoded.id}
+            authorHints={authorHints}
+            relayHints={[
+              ...decoded.relays,
+              ...(event?.tags
+                .filter((tag) => ["e", "q"].includes(tag[0]) && tag[1] === decoded.id)
+                .map((tag) => tag[2])
+                .filter(Boolean) ?? []),
+            ]}
+            showActions={false}
+            showRepliedTo={false}
+            asEmbed={true}
+          />
+        </div>
+      )
+    } else if (decoded?.type === "naddr") {
+      const data: nip19.AddressPointer = {
+        identifier: decoded.identifier,
+        pubkey: decoded.pubkey,
+        kind: decoded.kind,
+        relays: decoded.relays,
       }
-    } catch (error) {
-      console.warn(error)
+      return <Naddr key={decoded.bech32} data={data} naddr={decoded.bech32} />
     }
     return <span>{match}</span>
   },

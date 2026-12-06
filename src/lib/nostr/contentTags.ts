@@ -1,38 +1,27 @@
-import {nip19} from "nostr-tools"
+import {findNostrReferenceMatches} from "@iris/nostr-content/references"
 
-/** NIP-27 mentions and NIP-18 quotes on public authored content. */
+/** NIP-27 mentions (`nostr:` and `@npub`/`@nprofile`) and NIP-18 quotes on public authored content. */
 export function addContentTags(content: string, tags: string[][]): void {
   const add = (tag: string[]) => {
     if (!tags.some((existing) => existing[0] === tag[0] && existing[1] === tag[1]))
       tags.push(tag)
   }
-  for (const match of content.matchAll(
-    /nostr:(n(?:pub|profile|ote|event|addr)1[a-z0-9]+)/gi
-  )) {
-    try {
-      const decoded = nip19.decode(match[1])
-      if (decoded.type === "npub") add(["p", decoded.data])
-      else if (decoded.type === "nprofile") add(["p", decoded.data.pubkey])
-      else if (decoded.type === "note") add(["q", decoded.data])
-      else if (decoded.type === "nevent") {
-        add([
-          "q",
-          decoded.data.id,
-          decoded.data.relays?.[0] ?? "",
-          decoded.data.author ?? "",
-        ])
-        if (decoded.data.author) add(["p", decoded.data.author])
-      } else if (decoded.type === "naddr") {
-        add([
-          "q",
-          `${decoded.data.kind}:${decoded.data.pubkey}:${decoded.data.identifier}`,
-          decoded.data.relays?.[0] ?? "",
-          decoded.data.pubkey,
-        ])
-        add(["p", decoded.data.pubkey])
-      }
-    } catch {
-      /* Unrecognized text remains plain content. */
+  for (const {decoded} of findNostrReferenceMatches(content)) {
+    if (decoded.type === "npub" || decoded.type === "nprofile") {
+      add(["p", decoded.pubkey])
+    } else if (decoded.type === "note") {
+      add(["q", decoded.id])
+    } else if (decoded.type === "nevent") {
+      add(["q", decoded.id, decoded.relays[0] ?? "", decoded.author ?? ""])
+      if (decoded.author) add(["p", decoded.author])
+    } else if (decoded.type === "naddr") {
+      add([
+        "q",
+        `${decoded.kind}:${decoded.pubkey}:${decoded.identifier}`,
+        decoded.relays[0] ?? "",
+        decoded.pubkey,
+      ])
+      add(["p", decoded.pubkey])
     }
   }
 }

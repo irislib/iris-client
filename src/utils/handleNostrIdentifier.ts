@@ -1,3 +1,4 @@
+import {stripNostrReferencePrefix} from "@iris/nostr-content/references"
 import {nip19} from "nostr-tools"
 import {parseNostrIdentifier} from "./nostrIdentifier"
 
@@ -24,8 +25,8 @@ export async function handleNostrIdentifier({
     return
   }
 
-  // Handle nostr: protocol prefix
-  const withoutNostrPrefix = trimmed.replace(/^(nostr:|web\+nostr:)/i, "")
+  // Handle nostr:, web+nostr:, and @npub / @nprofile / @note / @nevent / @naddr prefixes
+  const withoutNostrPrefix = stripNostrReferencePrefix(trimmed)
 
   const result = await parseNostrIdentifier(withoutNostrPrefix)
 
