@@ -310,12 +310,33 @@ async function checkLegacyWalletRecovery(
       expect(cacheKeys).not.toContain(staleRootCache)
 
       rootWorker = "transition"
-      await landing.evaluate(async () => {
-        await (await navigator.serviceWorker.getRegistration("/"))?.update()
+      await page.evaluate(async () => {
+        const registration = await navigator.serviceWorker.getRegistration("/")
+        if (!registration) throw new Error("Missing client root worker")
+        const previous = registration.active
+        await new Promise<void>((resolve, reject) => {
+          const check = () => {
+            const installing = registration.installing
+            if (installing) installing.addEventListener("statechange", check)
+            if (
+              registration.active !== previous &&
+              registration.active?.state === "activated"
+            ) {
+              resolve()
+            }
+          }
+          registration.addEventListener("updatefound", check)
+          void registration.update().then(check, reject)
+        })
       })
       await expect
         .poll(async () => {
-          await landing.goto(`${origin}/fixture`, {waitUntil: "domcontentloaded"})
+          try {
+            await landing.goto(`${origin}/fixture`, {waitUntil: "domcontentloaded"})
+          } catch (error) {
+            if (`${error}`.includes("net::ERR_ABORTED")) return ""
+            throw error
+          }
           return landing.title()
         })
         .toBe("Wallet redirect fixture")
