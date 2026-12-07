@@ -1,16 +1,12 @@
 name: "publish"
 
 on:
-  push:
-    tags:
-      - "v*"
-      - "app-v*"
+  workflow_dispatch:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
-# This workflow runs when a version tag is pushed, then builds and publishes
-# platform artifacts to the GitHub release for that tag.
+# Optional manual-dispatch mirror workflow. Tag pushes do not trigger GitHub Actions builds.
 
 jobs:
   publish-tauri:
