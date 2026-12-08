@@ -1,9 +1,9 @@
 {
   "version": 2,
   "root": "336f319763657d6b0e65a5b5876719e8c8dcdcf9396852be71ee26b73368b29b",
-  "bytes": 1420546,
-  "sha256": "b7e1424b47b4cd27dd23878cead2169c547095adc01724b6e9ac9ce3cb972ad4",
-  "users": 25806,
+  "bytes": 1420542,
+  "sha256": "653d677e87ccfbe20a1461b83527de179b812146e317dda891190ee60b12568e",
+  "users": 25805,
   "follows": 177710,
   "mutes": 2290,
   "directFollows": 3,
@@ -14,7 +14,7 @@
       "complete": 365
     },
     "mutes": {
-      "ids": 1744,
+      "ids": 1745,
       "complete": 1557
     }
   },
@@ -22,14 +22,14 @@
     "url": "htree://npub1yscmnnadrmvape0mvgzfx9uyl267klnhzy8znsr6ysl8wtxngpqsnx6dm0/social-graph/mobile-336f319763657d6b0e65a5b5876719e8c8dcdcf9396852be71ee26b73368b29b.bin",
     "publisher": "npub1yscmnnadrmvape0mvgzfx9uyl267klnhzy8znsr6ysl8wtxngpqsnx6dm0",
     "treeName": "social-graph",
-    "eventId": "d6f84ad02cd043de7c902c6642fc060d3eb29aeb003a9454e81f4e01f5a4d3ee",
-    "directoryHash": "abb85c973af290eef1e378ba8bb2304ee2e74d417da37c871ce85ecb125949ff",
+    "eventId": "eebfe3ba5a31a93cf883702cd6a5aff815997d9ffbbf81e398fc18f46134f412",
+    "directoryHash": "395feada626c9b9e0be80dc52e2edcd3eadd844efa100a982d138baba44e309a",
     "file": "mobile-336f319763657d6b0e65a5b5876719e8c8dcdcf9396852be71ee26b73368b29b.bin",
-    "graphSince": 1796712869,
-    "graphCompletedAt": 1796718597,
-    "generatedAt": 1796718597,
+    "graphSince": 1796731465,
+    "graphCompletedAt": 1796737145,
+    "generatedAt": 1796737145,
     "formatVersion": 4,
-    "bytes": 1420546,
-    "sha256": "b7e1424b47b4cd27dd23878cead2169c547095adc01724b6e9ac9ce3cb972ad4"
+    "bytes": 1420542,
+    "sha256": "653d677e87ccfbe20a1461b83527de179b812146e317dda891190ee60b12568e"
   }
 }
