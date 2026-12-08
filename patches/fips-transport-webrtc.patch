@@ -1,49 +1,7 @@
-diff --git a/src/NostrPeerDiscovery.ts b/src/NostrPeerDiscovery.ts
---- a/src/NostrPeerDiscovery.ts
-+++ b/src/NostrPeerDiscovery.ts
-@@ -98,7 +98,16 @@
-     extraFilter: { authors?: string[] } = {},
-   ): Promise<() => void> {
-     if (this.stopped) throw new Error("Peer discovery is stopped");
-+    // Discovery needs a small, current candidate set, not every historical device.
-+    // Nostr's limit applies only to the initial snapshot; live updates stay open.
-+    const filter: NostrFilter = {
-+      kinds: [FIPS_ADVERT_KIND],
-+      "#d": [this.discoveryApp],
-+      ...extraFilter,
-+      since: Math.floor((Date.now() - this.advertTtlMs) / 1_000),
-+      limit: 64,
-+    };
-     const deliver = (event: NostrEvent, source: string): void => {
-       if (this.stopped || !isValidAdvertEvent(event)
-         || event.kind !== FIPS_ADVERT_KIND
-         || tagValue(event, "d") !== this.discoveryApp
-@@ -119,7 +128,7 @@
-     };
-     if (this.provider) {
-       const close = await this.provider.subscribe(
--        { kinds: [FIPS_ADVERT_KIND], "#d": [this.discoveryApp], ...extraFilter }, deliver);
-+        filter, deliver);
-       if (this.stopped) { close(); return () => {}; }
-       this.cleanups.push(close);
-       return () => {
-@@ -132,11 +141,7 @@
-     const operations = this.relays.map(async (relay) => {
-       try {
-         const cleanup = await relay.subscribe(
--          {
--            kinds: [FIPS_ADVERT_KIND],
--            "#d": [this.discoveryApp],
--            ...extraFilter,
--          },
-+          filter,
-           {
-             onEvent: (event) => deliver(event, normalizeRelayUrl(relay.url)),
-           },
 diff --git a/dist/NostrPeerDiscovery.js b/dist/NostrPeerDiscovery.js
 --- a/dist/NostrPeerDiscovery.js
 +++ b/dist/NostrPeerDiscovery.js
-@@ -72,7 +72,16 @@
+@@ -82,6 +82,15 @@
      async subscribeAdverts(cb, extraFilter = {}) {
          if (this.stopped)
              throw new Error("Peer discovery is stopped");
@@ -59,8 +17,7 @@ diff --git a/dist/NostrPeerDiscovery.js b/dist/NostrPeerDiscovery.js
          const deliver = (event, source) => {
              if (this.stopped || !isValidAdvertEvent(event)
                  || event.kind !== FIPS_ADVERT_KIND
-                 || tagValue(event, "d") !== this.discoveryApp
-@@ -100,7 +109,7 @@
+@@ -102,7 +111,7 @@
              cb(event, advert, source);
          };
          if (this.provider) {
@@ -69,7 +26,7 @@ diff --git a/dist/NostrPeerDiscovery.js b/dist/NostrPeerDiscovery.js
              if (this.stopped) {
                  close();
                  return () => { };
-@@ -116,11 +125,7 @@
+@@ -118,11 +127,7 @@
          const localCleanups = [];
          const operations = this.relays.map(async (relay) => {
              try {
