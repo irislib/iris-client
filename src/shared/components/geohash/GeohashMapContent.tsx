@@ -2,8 +2,14 @@ import {useEffect, useRef, useState, useCallback, useMemo} from "react"
 import L, {type Map as LeafletMap} from "leaflet"
 import type {AppEvent} from "@/lib/nostr"
 import worldGeoJSON from "./world-110m.json"
-import {decodeGeohash} from "@/utils/geohash"
+import {decodeGeohash, normalizeValidGeohash} from "@/utils/geohash"
 import {getGeohashesFromEvent} from "@/utils/locationGeocoding"
+
+function createTooltipTextElement(text: string): HTMLElement {
+  const el = document.createElement("span")
+  el.textContent = text
+  return el
+}
 
 interface GeohashMapContentProps {
   geohashes?: string[]
@@ -253,7 +259,9 @@ export default function GeohashMapContent({
     }
 
     // Also add selected geohashes if they're not in the grid
-    geohashes.forEach((gh) => {
+    geohashes.forEach((rawGh) => {
+      const gh = normalizeValidGeohash(rawGh)
+      if (!gh) return
       if (!gridCells.find((cell) => cell.geohash === gh)) {
         const bounds = decodeGeohash(gh)
         gridCells.push({
@@ -335,7 +343,7 @@ export default function GeohashMapContent({
         }
       })
 
-      rect.bindTooltip(geohash, {
+      rect.bindTooltip(createTooltipTextElement(geohash), {
         permanent: false,
         direction: "center",
       })
@@ -372,10 +380,13 @@ export default function GeohashMapContent({
             weight: 1,
           })
 
-          circle.bindTooltip(`${eventGh} (${count} post${count > 1 ? "s" : ""})`, {
-            permanent: false,
-            direction: "top",
-          })
+          circle.bindTooltip(
+            createTooltipTextElement(`${eventGh} (${count} post${count > 1 ? "s" : ""})`),
+            {
+              permanent: false,
+              direction: "top",
+            }
+          )
 
           circle.on("click", (e) => {
             L.DomEvent.stopPropagation(e)

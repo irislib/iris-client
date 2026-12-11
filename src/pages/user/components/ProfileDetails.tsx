@@ -12,6 +12,7 @@ import {unmuteUser} from "@/shared/services/Mute"
 import useMutes from "@/shared/hooks/useMutes"
 import {Page404} from "@/pages/Page404"
 import {buildIrisUsernameRedirectPath} from "./profileRoute"
+import {toSafeHttpUrl} from "@/utils/utils"
 
 const Bolt = () => <Icon name="zap-solid" className="text-accent" />
 const Link = () => <Icon name="link-02" className="text-info" />
@@ -37,14 +38,7 @@ function ProfileDetails({
   const [isValidPubkey, setIsValidPubkey] = useState(true)
   const hasRedirectedRef = useRef(false)
 
-  const website = useMemo(() => {
-    if (!displayProfile?.website) return null
-    try {
-      return new URL(displayProfile.website).toString()
-    } catch {
-      return null
-    }
-  }, [displayProfile])
+  const website = useMemo(() => toSafeHttpUrl(displayProfile?.website), [displayProfile])
 
   const {hexPub} = useMemo(() => {
     if (!pubKey) return {hexPub: ""}

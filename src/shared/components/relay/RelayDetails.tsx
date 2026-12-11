@@ -2,6 +2,7 @@ import {useEffect, useState} from "react"
 import {fetchRelayInformation, type RelayInformation} from "nostr-tools/nip11"
 import Widget from "@/shared/components/ui/Widget"
 import {UserRow} from "@/shared/components/user/UserRow"
+import {toSafeHttpUrl} from "@/utils/utils"
 
 interface ExtendedRelayInformation extends RelayInformation {
   terms_of_service?: string
@@ -204,18 +205,21 @@ function RelayDetails({relayUrl}: RelayDetailsProps) {
                   ))}
                 </div>
               )}
-              {relayInfo.payments_url && (
-                <div className="ml-4">
-                  <a
-                    href={relayInfo.payments_url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="link link-primary text-sm"
-                  >
-                    Payment info →
-                  </a>
-                </div>
-              )}
+              {(() => {
+                const safePaymentsUrl = toSafeHttpUrl(relayInfo.payments_url)
+                return safePaymentsUrl ? (
+                  <div className="ml-4">
+                    <a
+                      href={safePaymentsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="link link-primary text-sm"
+                    >
+                      Payment info →
+                    </a>
+                  </div>
+                ) : null
+              })()}
             </div>
           )}
 
@@ -238,33 +242,38 @@ function RelayDetails({relayUrl}: RelayDetailsProps) {
           )}
         </div>
 
-        {(relayInfo.terms_of_service || relayInfo.privacy_policy) && (
-          <>
-            <div className="divider my-4"></div>
-            <div className="flex justify-center gap-4 text-sm">
-              {relayInfo.terms_of_service && (
-                <a
-                  href={relayInfo.terms_of_service}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="link link-primary"
-                >
-                  Terms of Service
-                </a>
-              )}
-              {relayInfo.privacy_policy && (
-                <a
-                  href={relayInfo.privacy_policy}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="link link-primary"
-                >
-                  Privacy Policy
-                </a>
-              )}
-            </div>
-          </>
-        )}
+        {(() => {
+          const safeTermsUrl = toSafeHttpUrl(relayInfo.terms_of_service)
+          const safePrivacyUrl = toSafeHttpUrl(relayInfo.privacy_policy)
+          if (!safeTermsUrl && !safePrivacyUrl) return null
+          return (
+            <>
+              <div className="divider my-4"></div>
+              <div className="flex justify-center gap-4 text-sm">
+                {safeTermsUrl && (
+                  <a
+                    href={safeTermsUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="link link-primary"
+                  >
+                    Terms of Service
+                  </a>
+                )}
+                {safePrivacyUrl && (
+                  <a
+                    href={safePrivacyUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="link link-primary"
+                  >
+                    Privacy Policy
+                  </a>
+                )}
+              </div>
+            </>
+          )
+        })()}
       </div>
     </Widget>
   )

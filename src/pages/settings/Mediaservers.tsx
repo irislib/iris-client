@@ -7,6 +7,7 @@ import {SettingsGroup} from "@/shared/components/settings/SettingsGroup"
 import {SettingsGroupItem} from "@/shared/components/settings/SettingsGroupItem"
 import {SettingsInputItem} from "@/shared/components/settings/SettingsInputItem"
 import {DefaultImgProxy, DefaultVidProxy} from "@/shared/utils/imgproxy"
+import {toSafeHttpUrl} from "@/utils/utils"
 
 function MediaServers() {
   const {
@@ -48,10 +49,13 @@ function MediaServers() {
   }
 
   function handleAddServer() {
-    if (newServer && !mediaservers.some((s) => s.url === newServer)) {
-      const serverUrl = newServer.startsWith("http") ? newServer : `https://${newServer}`
+    const trimmed = newServer.trim()
+    if (!trimmed) return
+    const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
+    const safeUrl = toSafeHttpUrl(candidate)
+    if (safeUrl && !mediaservers.some((s) => s.url === safeUrl)) {
       addMediaserver({
-        url: serverUrl,
+        url: safeUrl,
         protocol: newProtocol,
         isDefault: false,
       })
@@ -180,14 +184,23 @@ function MediaServers() {
                 isLast={index === mediaservers.length - 1}
               >
                 <div className="flex items-center justify-between">
-                  <a
-                    href={server.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="flex-1 link link-primary"
-                  >
-                    {stripHttps(server.url)} ({server.protocol})
-                  </a>
+                  {(() => {
+                    const safeServerUrl = toSafeHttpUrl(server.url)
+                    return safeServerUrl ? (
+                      <a
+                        href={safeServerUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="flex-1 link link-primary"
+                      >
+                        {stripHttps(server.url)} ({server.protocol})
+                      </a>
+                    ) : (
+                      <span className="flex-1 text-base-content/70">
+                        {stripHttps(server.url)} ({server.protocol})
+                      </span>
+                    )
+                  })()}
                   <button
                     className="btn btn-sm btn-error ml-4"
                     onClick={() => handleRemoveServer(server.url)}

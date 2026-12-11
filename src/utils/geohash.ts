@@ -5,6 +5,18 @@
 
 export const BASE32 = "0123456789bcdefghjkmnpqrstuvwxyz"
 
+const VALID_GEOHASH_REGEX = /^[0-9b-hjkmnp-z]{1,12}$/
+
+export function normalizeValidGeohash(value: string | null | undefined): string | null {
+  if (!value) return null
+  const normalized = value.trim().toLowerCase()
+  return VALID_GEOHASH_REGEX.test(normalized) ? normalized : null
+}
+
+export function isValidGeohash(value: string | null | undefined): boolean {
+  return normalizeValidGeohash(value) !== null
+}
+
 export function decodeGeohash(geohash: string): [number, number, number, number] {
   let evenBit = true
   let latMin = -90

@@ -114,11 +114,39 @@ export async function downloadFile(nhash: string): Promise<Uint8Array> {
   return data
 }
 
+const SAFE_BLOB_MEDIA_MIME_TYPES = new Set([
+  "image/jpeg",
+  "image/png",
+  "image/gif",
+  "image/webp",
+  "image/bmp",
+  "image/avif",
+  "video/mp4",
+  "video/webm",
+  "video/ogg",
+  "video/quicktime",
+  "video/x-msvideo",
+  "video/x-matroska",
+  "audio/mpeg",
+  "audio/wav",
+  "audio/ogg",
+  "audio/flac",
+  "audio/mp4",
+  "audio/aac",
+])
+
+export function toSafeBlobMediaMimeType(mimeType?: string): string {
+  const normalized = mimeType?.split(";", 1)[0]?.trim().toLowerCase() ?? ""
+  return SAFE_BLOB_MEDIA_MIME_TYPES.has(normalized)
+    ? normalized
+    : "application/octet-stream"
+}
+
 export async function getMediaUrl(nhash: string, mimeType?: string): Promise<string> {
   const data = await downloadFile(nhash)
   const buffer = new ArrayBuffer(data.length)
   new Uint8Array(buffer).set(data)
-  const blob = new Blob([buffer], {type: mimeType || "application/octet-stream"})
+  const blob = new Blob([buffer], {type: toSafeBlobMediaMimeType(mimeType)})
   return URL.createObjectURL(blob)
 }
 
@@ -146,7 +174,7 @@ export const FILE_LINK_REGEX = /(?:htree:\/\/)?(nhash1[a-z0-9]+)\/([^\s]+)/gi
 
 export function isImageFile(filename: string): boolean {
   const ext = filename.split(".").pop()?.toLowerCase()
-  return ["jpg", "jpeg", "png", "gif", "webp", "svg", "bmp"].includes(ext || "")
+  return ["jpg", "jpeg", "png", "gif", "webp", "bmp", "avif"].includes(ext || "")
 }
 
 export function isVideoFile(filename: string): boolean {
@@ -167,7 +195,7 @@ export function getMimeType(filename: string): string {
     png: "image/png",
     gif: "image/gif",
     webp: "image/webp",
-    svg: "image/svg+xml",
+    avif: "image/avif",
     bmp: "image/bmp",
     mp4: "video/mp4",
     webm: "video/webm",

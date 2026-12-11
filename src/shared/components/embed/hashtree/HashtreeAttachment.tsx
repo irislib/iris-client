@@ -132,7 +132,7 @@ const HashtreeAttachmentEmbed = ({match}: HashtreeAttachmentEmbedProps) => {
       const data = await downloadFile(nhash)
       const buffer = new ArrayBuffer(data.length)
       new Uint8Array(buffer).set(data)
-      const blob = new Blob([buffer], {type: mimeType})
+      const blob = new Blob([buffer], {type: "application/octet-stream"})
       const url = URL.createObjectURL(blob)
 
       const anchor = document.createElement("a")

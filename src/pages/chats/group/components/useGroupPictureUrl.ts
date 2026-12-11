@@ -1,5 +1,5 @@
 import {useCallback, useEffect, useState} from "react"
-import {getMediaUrl, isImageFile, parseFileLink} from "@/lib/hashtree"
+import {getMediaUrl, getMimeType, isImageFile, parseFileLink} from "@/lib/hashtree"
 
 export function useGroupPictureUrl(picture?: string) {
   const [imageUrl, setImageUrl] = useState<string | null>(null)
@@ -7,7 +7,7 @@ export function useGroupPictureUrl(picture?: string) {
   const resolve = useCallback(async (pic: string) => {
     const parsed = parseFileLink(pic)
     if (parsed && isImageFile(parsed.filename)) {
-      return getMediaUrl(parsed.nhash, "image/*")
+      return getMediaUrl(parsed.nhash, getMimeType(parsed.filename))
     }
     // Only allow nhash URLs for group pictures — reject plain URLs
     return null

@@ -36,9 +36,36 @@ export const getShareableAppOrigin = (): string => {
   return "https://iris.to"
 }
 
+const CONTROL_CHAR_REGEX = /[\u0000-\u001f\u007f]/
+
+export function toSafeHttpUrl(raw?: string | null): string | null {
+  if (!raw) return null
+  const trimmed = raw.trim()
+  if (!trimmed || CONTROL_CHAR_REGEX.test(trimmed)) return null
+  try {
+    const parsed = new URL(trimmed)
+    if (
+      (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+      !parsed.hostname ||
+      parsed.username ||
+      parsed.password
+    ) {
+      return null
+    }
+    return parsed.toString()
+  } catch {
+    return null
+  }
+}
+
 export const openExternalLink = async (url: string) => {
-  log("Opening external URL:", url)
-  window.open(url, "_blank")
+  const safeUrl = toSafeHttpUrl(url)
+  if (!safeUrl) {
+    log("Blocked unsafe external URL:", url)
+    return
+  }
+  log("Opening external URL:", safeUrl)
+  window.open(safeUrl, "_blank", "noopener,noreferrer")
 }
 
 export const confirm = async (message: string, title?: string): Promise<boolean> => {

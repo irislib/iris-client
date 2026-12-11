@@ -5,6 +5,7 @@ import {EmbedEvent} from "../index"
 import {createDebugLogger} from "@/utils/createDebugLogger"
 import {DEBUG_NAMESPACES} from "@/utils/constants"
 import {usePauseMediaWhenHidden} from "@/shared/hooks/usePauseMediaWhenHidden"
+import {getMimeType, toSafeBlobMediaMimeType} from "@/lib/hashtree"
 
 const {log, error} = createDebugLogger(DEBUG_NAMESPACES.UTILS)
 
@@ -147,7 +148,10 @@ async function streamAndDecryptChunksToDownload({
     while (!(result = await reader.read()).done) {
       chunks.push(result.value)
     }
-    const blob = new Blob(chunks.map((chunk) => chunk.slice()))
+    const blob = new Blob(
+      chunks.map((chunk) => chunk.slice()),
+      {type: "application/octet-stream"}
+    )
     const a = document.createElement("a")
     const blobUrl = URL.createObjectURL(blob)
     a.href = blobUrl
@@ -200,7 +204,8 @@ function EncryptedUrlEmbed({url, event}: EncryptedUrlEmbedProps) {
       .then((encrypted) => decryptAesGcm(encrypted, meta.key))
       .then((decrypted) => {
         if (revoked) return
-        const blob = new Blob([decrypted])
+        const mimeType = toSafeBlobMediaMimeType(getMimeType(meta.name))
+        const blob = new Blob([decrypted], {type: mimeType})
         const url = URL.createObjectURL(blob)
         currentBlobUrl = url
         setBlobUrl(url)
@@ -245,7 +250,7 @@ function EncryptedUrlEmbed({url, event}: EncryptedUrlEmbedProps) {
         if (!resp.ok) throw new Error("Failed to fetch encrypted file")
         const encrypted = await resp.arrayBuffer()
         const decrypted = await decryptAesGcm(encrypted, meta.key)
-        const blob = new Blob([decrypted])
+        const blob = new Blob([decrypted], {type: "application/octet-stream"})
         const blobUrl = URL.createObjectURL(blob)
         const a = document.createElement("a")
         a.href = blobUrl

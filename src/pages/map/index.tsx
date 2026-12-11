@@ -2,6 +2,7 @@ import {useNavigate, useParams} from "@/navigation"
 import {useMemo, useState} from "react"
 import Feed from "@/shared/components/feed/Feed"
 import {KIND_TEXT_NOTE, KIND_EPHEMERAL} from "@/utils/constants"
+import {normalizeValidGeohash} from "@/utils/geohash"
 import {GeohashMap} from "@/shared/components/geohash/GeohashMap"
 import Header from "@/shared/components/header/Header"
 import {ScrollablePageContainer} from "@/shared/components/layout/ScrollablePageContainer"
@@ -13,11 +14,12 @@ import type {AppEvent} from "@/lib/nostr"
 export default function MapPage() {
   const {query} = useParams()
   const navigate = useNavigate()
-  const geohashes = useMemo(() => (query ? [query.toLowerCase()] : []), [query])
+  const validQuery = useMemo(() => normalizeValidGeohash(query), [query])
+  const geohashes = useMemo(() => (validQuery ? [validQuery] : []), [validQuery])
   const [mapEvents, setMapEvents] = useState<AppEvent[]>([])
   const displayAs = useUIStore((state) => state.mapDisplayAs)
   const setMapDisplayAs = useUIStore((state) => state.setMapDisplayAs)
-  const title = query ? `Map: ${query}` : "Map"
+  const title = validQuery ? `Map: ${validQuery}` : "Map"
   const feedConfig = useMemo(
     () => ({
       id: `map-search-${geohashes.join(",") || "global"}`,

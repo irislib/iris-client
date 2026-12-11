@@ -1,5 +1,5 @@
 import {LOCATION_COORDINATES} from "./locationCoordinates"
-import {encodeGeohash} from "./geohash"
+import {encodeGeohash, normalizeValidGeohash} from "./geohash"
 
 /**
  * Convert a human-readable location string to coordinates
@@ -63,7 +63,10 @@ export function getGeohashesFromEvent(tags: string[][]): string[] {
   // Get direct geohash tags
   tags.forEach((tag) => {
     if (tag[0] === "g" && tag[1]) {
-      geohashes.push(tag[1].toLowerCase())
+      const valid = normalizeValidGeohash(tag[1])
+      if (valid) {
+        geohashes.push(valid)
+      }
     }
   })
 

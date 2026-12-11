@@ -5,6 +5,7 @@ import SearchTabSelector from "@/shared/components/search/SearchTabSelector"
 import SearchInput from "@/shared/components/ui/SearchInput"
 import {marketStore} from "@/stores/marketstore"
 import {GeohashMap} from "@/shared/components/geohash/GeohashMap"
+import {normalizeValidGeohash} from "@/utils/geohash"
 import {AppEvent} from "@/lib/nostr"
 import {RiMapPinLine} from "@remixicon/react"
 import {CategoryLabel} from "@/shared/components/market/CategoryLabel"
@@ -29,9 +30,9 @@ export default function MarketFilters({mapEvents}: {mapEvents: AppEvent[]}) {
     {tag: string; userCount: number; cooccurrenceScore?: number}[]
   >([])
   // Get geohash from URL query params or localStorage fallback
-  const geohashFromUrl = urlParams.get("g")
+  const geohashFromUrl = normalizeValidGeohash(urlParams.get("g"))
   const storedGeohash = category
-    ? localStorage.getItem(`market-geohash-${category}`)
+    ? normalizeValidGeohash(localStorage.getItem(`market-geohash-${category}`))
     : null
   const [selectedGeohash, setSelectedGeohash] = useState<string | undefined>(
     geohashFromUrl || storedGeohash || undefined
@@ -46,7 +47,7 @@ export default function MarketFilters({mapEvents}: {mapEvents: AppEvent[]}) {
 
     const handleLocationChange = () => {
       const params = new URLSearchParams(window.location.search)
-      const g = params.get("g")
+      const g = normalizeValidGeohash(params.get("g"))
       const q = params.get("q")
       const t = params.get("t")
       const additionalTags = t?.split(",").filter(Boolean) || []
