@@ -48,9 +48,9 @@ const releases = {
       "sha512-coenCG4rJtwZXc7nODi30yxB/Xz3Phr/kheO6Z/PBAuXFuES/qitjwfvaJYRRjyExSL+fWUjf4S+Eo6IrCs2BA==",
   },
   "@hashtree/nostr": {
-    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.71/hashtree-nostr-0.2.15.tgz",
+    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.76/hashtree-nostr-0.2.17.tgz",
     integrity:
-      "sha512-/aMg17PV6wyOK0Swerd9FJr9idI65FFChSfHHK9HICZfgvJMhbHlFUXdAKizX9fECEA+Dw+AHVtrKvWBOPImLQ==",
+      "sha512-z9I0aYmgCa5LKqqJMnvNkY+U3Lpf3qh5dnvXbO42FdrgGKePNM7PUnc2Y4o4rcy/EiXIiG1hH/IYxIqVec6CpA==",
   },
   "@hashtree/nostr-pubsub": {
     url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.75/hashtree-nostr-pubsub-0.1.22.tgz",
@@ -58,14 +58,14 @@ const releases = {
       "sha512-IrnhcDe1FsrU7pTn1HR8TnyeE26cd1SRjRY7lcMhCSZgrnrw9f/Dn8C9qiHuJODYZumEy3F3fT0AZW4bDjf4zA==",
   },
   "@hashtree/worker": {
-    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.75/hashtree-worker-0.4.44.tgz",
+    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.76/hashtree-worker-0.4.45.tgz",
     integrity:
-      "sha512-EyQZZtjahmk8rYtry1ZA8gxtd622vT3LQLkYKxRprfVUFQKweONpqwwD9bB1mOOUVVN+jFYywpp716Wf0CbSfg==",
+      "sha512-Luq8cfBq2PGxMSfCRIIl84u0wmnxd+lB0igLCYCPGNMa86pcpg/ZTllcPnMd2PzgQ7esg7luswiGqJo05mkPbA==",
   },
   "@hashtree/fips-transport": {
-    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.75/hashtree-fips-transport-0.5.11.tgz",
+    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.76/hashtree-fips-transport-0.5.12.tgz",
     integrity:
-      "sha512-VFc7/I3gOJ90v84FJwjepUio0vVQjXifwOck652CGCBN4lz07RqPNKCtsl8S/B4gOrAdFFRT1t0Bq5K9ser+/Q==",
+      "sha512-Y6M1fhpvOlZiueOTOBvQxzDLn3cg7piOveRwrPgvUQqF/1uJgT95bqDQETR3qIF5kQ3OiZBHHj3UMQj8l2DA3Q==",
   },
   "@hashtree/dexie": {
     url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.72/hashtree-dexie-0.1.18.tgz",
