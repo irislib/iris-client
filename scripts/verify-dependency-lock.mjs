@@ -63,9 +63,9 @@ const releases = {
       "sha512-icH+idY9yBLG8JsvDEQ73uSCnOJ1l6wGU6fvqu/HMVDwpz93XB4TyNxPSROKN1I7csUX0G8VOXmykGIOJdJehA==",
   },
   "@hashtree/fips-transport": {
-    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.78/hashtree-fips-transport-0.5.13.tgz",
+    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.79/hashtree-fips-transport-0.5.14.tgz",
     integrity:
-      "sha512-cHMFvqpiPqRIvZFydQlje7W0UNgD2JcSKyeYkZjZ7xY12pmHzQEtEZg1BNco8clIE1/lERUl0etL/X3AqE/CVg==",
+      "sha512-O/yo3nZIZewUh4bcQI9s9zrb/Yd67ewGQzKJHLeZUh9R9OoswiIodAt3P0t/zNxewGRGYSN70X5ScBYyOqL5sA==",
   },
   "@hashtree/dexie": {
     url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.72/hashtree-dexie-0.1.18.tgz",
