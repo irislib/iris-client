@@ -27,7 +27,7 @@ describe("portable build config", () => {
   it("runs the worker before assets so HTTP redirects and .well-known proxying both work", () => {
     const wranglerConfig = readRootFile("wrangler.jsonc")
 
-    expect(wranglerConfig).toContain('"run_worker_first": ["/**"]')
+    expect(wranglerConfig).toContain('"run_worker_first": ["/*", "!/assets/*"]')
   })
 
   it("keeps entry html free of root-absolute asset refs", () => {
