@@ -1,4 +1,5 @@
 import {fromHex, toHex, MemoryStore} from "@hashtree/core"
+import {HASHTREE_ROOT_KINDS} from "@hashtree/nostr"
 import {generateSecretKey, getPublicKey} from "nostr-tools"
 import {
   createAnonymousFipsDiscovery,
@@ -7,6 +8,7 @@ import {
   FipsNostrPubsubClient,
   FipsNostrPubsubEventSource,
   openPublicPeerFeedSource,
+  type NostrEvent,
   type RuntimeSource,
 } from "nostr-pubsub"
 import type {BrowserHashtreeFipsProvider} from "@hashtree/fips-transport/browser"
@@ -22,6 +24,11 @@ let pending: Promise<PeerRuntime | null> | undefined
 export interface PeerRuntime {
   provider: BrowserHashtreeFipsProvider
   source: RuntimeSource
+  subscribeIndexRoot?: (
+    author: string,
+    treeName: string,
+    onEvent: (event: NostrEvent, peerId?: string) => void
+  ) => Promise<{close(): void}>
   close(): Promise<void>
 }
 const csv = (value: unknown) =>
@@ -66,13 +73,14 @@ async function start(): Promise<PeerRuntime | null> {
   const overrides = import.meta.env.VITE_E2E
     ? window.__IRIS_FIPS_TEST_CONFIG__
     : undefined
-  const relays = overrides?.relays ?? csv(import.meta.env.VITE_FIPS_RELAYS)
-  if (!relays.length)
-    relays.push(
-      ...(getInjectedHtreeRelayUrl()
-        ? [getInjectedHtreeRelayUrl()!]
-        : user.relayConfigs.filter((r) => !r.disabled).map((r) => r.url))
-    )
+  const relays =
+    overrides?.relays !== undefined
+      ? [...overrides.relays]
+      : import.meta.env.VITE_FIPS_RELAYS !== undefined
+        ? csv(import.meta.env.VITE_FIPS_RELAYS)
+        : getInjectedHtreeRelayUrl()
+          ? [getInjectedHtreeRelayUrl()!]
+          : user.relayConfigs.filter((r) => !r.disabled).map((r) => r.url)
   const configured = (overrides?.peers ?? csv(import.meta.env.VITE_FIPS_PEERS)).map(
     (peer) => peer.toLowerCase()
   )
@@ -194,6 +202,15 @@ async function start(): Promise<PeerRuntime | null> {
     return {
       provider,
       source: irisMessagingSource(source, publicFeed),
+      subscribeIndexRoot: (author, treeName, onEvent) =>
+        raw.subscribe(
+          [{kinds: [...HASHTREE_ROOT_KINDS], authors: [author], "#d": [treeName]}],
+          (record) => {
+            const peerId =
+              record.source.kind === "fips-endpoint" ? record.source.id : undefined
+            onEvent(record.event, peerId)
+          }
+        ),
       close: async () => {
         lifetime.abort()
         stopFeeds()
@@ -223,11 +240,12 @@ async function start(): Promise<PeerRuntime | null> {
 declare global {
   interface Window {
     __IRIS_FIPS_TEST_CONFIG__?: {
-      relays: string[]
-      seeds: string[]
+      relays?: string[]
+      seeds?: string[]
       discoveryApp?: string
       indexRef?: string
       peers?: string[]
+      blossomServers?: string[]
     }
   }
 }

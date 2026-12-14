@@ -23,6 +23,7 @@ let provider: BrowserHashtreeFipsProvider | undefined
 let readEndpoints: (() => PeerNetworkSnapshot["endpoints"]) | undefined
 let lastSampleAt = 0
 let timer: ReturnType<typeof setInterval> | undefined
+let visibilitySubscribed = false
 const listeners = new Set<() => void>()
 
 // Older providers expose the authenticated peer's compressed dial address.
@@ -31,6 +32,57 @@ export function networkPeerId(address: string): string {
 }
 
 export const getPeerNetworkSnapshot = () => snapshot
+
+function isDocumentVisible(): boolean {
+  return typeof document === "undefined" || document.visibilityState !== "hidden"
+}
+
+function trafficMapEquals(
+  a: Record<string, {bytesSent: number; bytesReceived: number}>,
+  b: Record<string, {bytesSent: number; bytesReceived: number}>
+): boolean {
+  const keysA = Object.keys(a)
+  const keysB = Object.keys(b)
+  if (keysA.length !== keysB.length) return false
+  for (const key of keysA) {
+    const valA = a[key]
+    const valB = b[key]
+    if (!valB || valA.bytesSent !== valB.bytesSent || valA.bytesReceived !== valB.bytesReceived) {
+      return false
+    }
+  }
+  return true
+}
+
+function peersEqual(
+  a: PeerNetworkSnapshot["peers"],
+  b: PeerNetworkSnapshot["peers"]
+): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (
+      a[i].peerId !== b[i].peerId ||
+      a[i].transport !== b[i].transport ||
+      a[i].address !== b[i].address ||
+      a[i].bytesSent !== b[i].bytesSent ||
+      a[i].bytesReceived !== b[i].bytesReceived
+    ) {
+      return false
+    }
+  }
+  return true
+}
+
+function endpointsEqual(
+  a: PeerNetworkSnapshot["endpoints"],
+  b: PeerNetworkSnapshot["endpoints"]
+): boolean {
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    if (a[i].id !== b[i].id || a[i].direct !== b[i].direct) return false
+  }
+  return true
+}
 
 function publish(next: PeerNetworkSnapshot) {
   snapshot = next
@@ -64,37 +116,82 @@ function sample() {
     }),
     {uploadBps: 0, downloadBps: 0}
   )
+  const peers = next.peers.map((peer) => ({...peer, peerId: networkPeerId(peer.peerId)}))
+  const endpoints = readEndpoints?.() ?? []
+  const unchanged =
+    snapshot.status === "ready" &&
+    total.uploadBps === 0 &&
+    total.downloadBps === 0 &&
+    peersEqual(snapshot.peers, peers) &&
+    endpointsEqual(snapshot.endpoints, endpoints) &&
+    trafficMapEquals(snapshot.transports, next.transports) &&
+    trafficMapEquals(snapshot.rates, rates)
+  if (unchanged) return
   const history =
     seconds > 0
       ? [...snapshot.history, {timestamp: now, ...total}].slice(-30)
       : snapshot.history
   publish({
     ...next,
-    peers: next.peers.map((peer) => ({...peer, peerId: networkPeerId(peer.peerId)})),
-    endpoints: readEndpoints?.() ?? [],
+    peers,
+    endpoints,
     rates,
     history,
     status: "ready",
   })
 }
 
-export function subscribePeerNetwork(listener: () => void) {
-  listeners.add(listener)
-  if (!timer) {
+function stopPolling() {
+  if (timer !== undefined) {
+    clearInterval(timer)
+    timer = undefined
+  }
+  lastSampleAt = 0
+}
+
+function syncPolling() {
+  if (!listeners.size || !isDocumentVisible()) {
+    stopPolling()
+    return
+  }
+  if (timer === undefined) {
     sample()
     timer = setInterval(sample, 1000)
   }
+}
+
+function onVisibilityChange() {
+  syncPolling()
+}
+
+export function subscribePeerNetwork(listener: () => void) {
+  listeners.add(listener)
+  if (!visibilitySubscribed && typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", onVisibilityChange)
+    visibilitySubscribed = true
+  }
+  syncPolling()
   return () => {
     listeners.delete(listener)
     if (!listeners.size) {
-      clearInterval(timer)
-      timer = undefined
-      lastSampleAt = 0
+      stopPolling()
+      if (visibilitySubscribed && typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange)
+        visibilitySubscribed = false
+      }
     }
   }
 }
 
 export function setPeerNetworkStatus(status: PeerNetworkStatus) {
+  if (
+    snapshot.status === status &&
+    snapshot.peers.length === 0 &&
+    snapshot.endpoints.length === 0 &&
+    Object.keys(snapshot.rates).length === 0
+  ) {
+    return
+  }
   publish({...snapshot, status, peers: [], endpoints: [], rates: {}})
 }
 
@@ -106,7 +203,10 @@ export function observePeerNetwork(
   provider = next
   lastSampleAt = 0
   sample()
-  const unsubscribe = next.node.on("peer", sample)
+  const onPeer = () => {
+    if (isDocumentVisible()) sample()
+  }
+  const unsubscribe = next.node.on("peer", onPeer)
   return () => {
     unsubscribe()
     if (provider !== next) return

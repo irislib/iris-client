@@ -6,6 +6,14 @@ export const FILE_STORE_NAME = "iris-client-blocks"
 export const localBlocks = new DexieStore(FILE_STORE_NAME)
 const uploadQueue = localforage.createInstance({name: "iris-client-file-outbox"})
 
+const BASE_UPLOAD_RETRY_MS = 30_000
+const MAX_UPLOAD_RETRY_MS = 15 * 60_000
+const MAX_UPLOAD_RETRY_ATTEMPTS = 6
+
+function isBrowserOnline(): boolean {
+  return typeof navigator === "undefined" || navigator.onLine !== false
+}
+
 /** Verified encrypted blocks are durable and available to the peer server. */
 export function createFileStore(
   remote: Store,
@@ -14,12 +22,34 @@ export function createFileStore(
   const inflight = new Map<string, Promise<Uint8Array | null>>()
   let uploading = false
   let retryTimer: ReturnType<typeof setTimeout> | undefined
+  let consecutiveFailures = 0
+
+  const disarm = () => {
+    if (retryTimer !== undefined) {
+      clearTimeout(retryTimer)
+      retryTimer = undefined
+    }
+  }
+
   async function flush() {
     if (uploading) return
+    disarm()
+    if (!isBrowserOnline()) return
     uploading = true
     let failed = false
+    let attempted = false
     try {
-      for (const hash of await uploadQueue.keys()) {
+      const pending = await uploadQueue.keys()
+      if (!pending.length) {
+        consecutiveFailures = 0
+        return
+      }
+      attempted = true
+      for (const hash of pending) {
+        if (!isBrowserOnline()) {
+          failed = true
+          break
+        }
         const data = await localBlocks.get(fromHex(hash))
         if (!data) {
           await uploadQueue.removeItem(hash)
@@ -31,6 +61,7 @@ export function createFileStore(
             break
           }
           await uploadQueue.removeItem(hash)
+          consecutiveFailures = 0
         } catch {
           failed = true
           break
@@ -38,22 +69,51 @@ export function createFileStore(
       }
     } finally {
       uploading = false
-      if (await uploadQueue.length())
-        retryTimer = setTimeout(
-          () => {
+      const remaining = await uploadQueue.length()
+      if (!remaining) {
+        disarm()
+        consecutiveFailures = 0
+      } else if (!failed || !attempted) {
+        if (isBrowserOnline()) {
+          retryTimer = setTimeout(() => {
             retryTimer = undefined
             void flush()
-          },
-          failed ? 30000 : 0
-        )
+          }, 0)
+        }
+      } else if (isBrowserOnline()) {
+        consecutiveFailures += 1
+        if (consecutiveFailures <= MAX_UPLOAD_RETRY_ATTEMPTS) {
+          const delay = Math.min(
+            BASE_UPLOAD_RETRY_MS * 2 ** (consecutiveFailures - 1),
+            MAX_UPLOAD_RETRY_MS
+          )
+          retryTimer = setTimeout(() => {
+            retryTimer = undefined
+            void flush()
+          }, delay)
+        }
+      }
     }
   }
   const schedule = () => {
-    if (retryTimer) clearTimeout(retryTimer)
-    retryTimer = undefined
-    void flush()
+    consecutiveFailures = 0
+    disarm()
+    if (isBrowserOnline()) void flush()
   }
-  if (typeof window !== "undefined") window.addEventListener("online", schedule)
+  const handleOnline = () => {
+    consecutiveFailures = 0
+    disarm()
+    void uploadQueue.length().then((len) => {
+      if (len > 0) void flush()
+    })
+  }
+  const handleOffline = () => {
+    disarm()
+  }
+  if (typeof window !== "undefined") {
+    window.addEventListener("online", handleOnline)
+    window.addEventListener("offline", handleOffline)
+  }
   void flush()
   return {
     async put(hash, data) {
@@ -94,6 +154,10 @@ export function createFileStore(
     has: (hash) => localBlocks.has(hash),
     async delete(hash) {
       await uploadQueue.removeItem(toHex(hash))
+      if (!(await uploadQueue.length())) {
+        disarm()
+        consecutiveFailures = 0
+      }
       return localBlocks.delete(hash)
     },
   }

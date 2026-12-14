@@ -363,3 +363,23 @@ it("keeps inbox reception working with no anonymous message provider configured"
     await provider.stop()
   }
 })
+
+it("preserves explicitly empty relays: [] without falling back to user relayConfigs", async () => {
+  vi.stubEnv("VITE_E2E", "")
+  vi.stubEnv("VITE_NOSTR_EVENT_INDEX", "")
+  vi.stubEnv("VITE_FIPS_PEERS", "")
+  vi.stubEnv("VITE_FIPS_RELAYS", "")
+  harness.options.length = 0
+  harness.endpoints.length = 0
+  const network = new Network()
+  harness.makeNode = (id) => network.node(id)
+  const {getPeerRuntime} = await import("./peerRuntime")
+  const runtime = await getPeerRuntime()
+  try {
+    expect(runtime).not.toBeNull()
+    expect(harness.options).toHaveLength(1)
+    expect(harness.options[0].relays).toEqual([])
+  } finally {
+    await runtime?.close()
+  }
+})

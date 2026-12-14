@@ -55,7 +55,58 @@ export const cacheStats = {
   },
 }
 
-// Log stats every 30 seconds
-if (typeof window !== "undefined") {
-  setInterval(() => cacheStats.log(), 30000)
+const LOG_INTERVAL_MS = 30_000
+const listeners = new Set<() => void>()
+let timer: ReturnType<typeof setInterval> | undefined
+let visibilitySubscribed = false
+
+function isDocumentVisible(): boolean {
+  return typeof document === "undefined" || document.visibilityState !== "hidden"
+}
+
+function stopTimer() {
+  if (timer !== undefined) {
+    clearInterval(timer)
+    timer = undefined
+  }
+}
+
+function syncTimer() {
+  if (listeners.size === 0 || !isDocumentVisible()) {
+    stopTimer()
+    return
+  }
+  if (timer === undefined) {
+    timer = setInterval(() => {
+      cacheStats.log()
+      listeners.forEach((listener) => listener())
+    }, LOG_INTERVAL_MS)
+  }
+}
+
+function onVisibilityChange() {
+  syncTimer()
+}
+
+/**
+ * Subscribe to periodic cache performance logging.
+ * The 30s timer runs only while at least one subscriber is active and the document is visible.
+ */
+export function subscribeCacheStats(listener: () => void = () => {}): () => void {
+  listeners.add(listener)
+  if (!visibilitySubscribed && typeof document !== "undefined") {
+    document.addEventListener("visibilitychange", onVisibilityChange)
+    visibilitySubscribed = true
+  }
+  syncTimer()
+  return () => {
+    listeners.delete(listener)
+    if (listeners.size === 0) {
+      stopTimer()
+      if (visibilitySubscribed && typeof document !== "undefined") {
+        document.removeEventListener("visibilitychange", onVisibilityChange)
+        visibilitySubscribed = false
+      }
+    }
+  }
 }
