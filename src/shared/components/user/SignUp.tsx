@@ -1,4 +1,12 @@
-import {ChangeEvent, KeyboardEvent, useEffect, useRef, useState} from "react"
+import {
+  ChangeEvent,
+  ClipboardEvent,
+  KeyboardEvent,
+  useEffect,
+  useRef,
+  useState,
+} from "react"
+import {containsSecretKey, SECRET_KEY_NAME_ERROR} from "@iris/identity/signers"
 import {generateSecretKey, getPublicKey, nip19} from "nostr-tools"
 import {AppEvent, SecretKeySigner} from "@/lib/nostr"
 import {bytesToHex} from "@noble/hashes/utils.js"
@@ -10,7 +18,6 @@ import {
   markLocalAccountSelected,
   sharedLogin,
 } from "@/utils/sharedLogin"
-import {NSEC_NPUB_REGEX} from "@/utils/validation"
 
 interface SignUpProps {
   onClose: () => void
@@ -25,99 +32,36 @@ export default function SignUp({onClose}: SignUpProps) {
   const setState = useUserStore.setState
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      inputRef.current?.focus()
+    })
+    return () => window.clearTimeout(timer)
+  }, [])
+
+  function rejectSecretKeyInName() {
+    setNewUserName("")
     if (inputRef.current) {
-      setTimeout(() => {
-        inputRef.current?.focus()
-      })
+      inputRef.current.value = ""
     }
-  }, [inputRef.current])
+    setCreateError(SECRET_KEY_NAME_ERROR)
+  }
 
-  async function importPastedNsec(val: string) {
-    if (creating) return
-    setCreating(true)
-    setCreateError("")
-    try {
-      if (sharedLogin.isEnabled()) {
-        const shared = await sharedLogin.importNsec(val)
-        if (shared) {
-          nostr().signer = createSharedLoginSigner(shared.pubkey)
-          localStorage.removeItem("cashu.ndk.privateKeySignerPrivateKey")
-          localStorage.setItem("cashu.ndk.pubkey", shared.pubkey)
-          setState({
-            privateKey: "",
-            publicKey: shared.pubkey,
-            remoteSigner: null,
-            nip07Login: false,
-            sharedLogin: true,
-            linkedDevice: false,
-          })
-          setShowLoginDialog(false)
-          onClose()
-          return
-        }
-      }
-      const decoded = nip19.decode(val)
-      const sk = decoded.data as Uint8Array
-      const privateKeyHex = bytesToHex(sk)
-      const publicKey = getPublicKey(sk)
-      sk.fill(0)
-
-      setState({
-        privateKey: privateKeyHex,
-        publicKey,
-        remoteSigner: null,
-        nip07Login: false,
-        sharedLogin: false,
-        linkedDevice: false,
-      })
-      markLocalAccountSelected(publicKey)
-
-      localStorage.setItem("cashu.ndk.privateKeySignerPrivateKey", privateKeyHex)
-      localStorage.setItem("cashu.ndk.pubkey", publicKey)
-      const privateKeySigner = new SecretKeySigner(privateKeyHex)
-      nostr().signer = privateKeySigner
-
-      setShowLoginDialog(false)
-      onClose()
-    } catch (error) {
-      console.error("Invalid nsec:", error)
-      setCreateError(error instanceof Error ? error.message : "Invalid secret key.")
-    } finally {
-      setCreating(false)
+  function onNamePaste(e: ClipboardEvent<HTMLInputElement>) {
+    const pasted = e.clipboardData?.getData("text") ?? ""
+    if (containsSecretKey(pasted)) {
+      e.preventDefault()
+      rejectSecretKeyInName()
     }
   }
 
   function onNameChange(e: ChangeEvent<HTMLInputElement>) {
     const val = e.target.value
-    if (val.match(NSEC_NPUB_REGEX)) {
-      e.preventDefault()
-      // Handle npub paste - switch to view-only mode (local)
-      if (val.indexOf("npub1") === 0) {
-        try {
-          const decoded = nip19.decode(val)
-          const publicKey = decoded.data as string
-          setState({
-            publicKey,
-            privateKey: "", // No private key for view-only mode
-            remoteSigner: null,
-            nip07Login: false,
-            sharedLogin: false,
-            linkedDevice: false,
-          })
-          markLocalAccountSelected(publicKey)
-          setShowLoginDialog(false)
-          onClose()
-        } catch (error) {
-          console.error("Invalid npub:", error)
-        }
-      }
-      // Handle nsec paste - full login (via shared login when enabled)
-      else if (val.indexOf("nsec1") === 0) {
-        void importPastedNsec(val.trim())
-      }
-    } else {
-      setNewUserName(e.target.value)
+    if (containsSecretKey(val)) {
+      rejectSecretKeyInName()
+      return
     }
+    setNewUserName(val)
+    if (createError) setCreateError("")
   }
 
   function handleKeyDown(e: KeyboardEvent<HTMLFormElement>) {
@@ -129,6 +73,11 @@ export default function SignUp({onClose}: SignUpProps) {
 
   async function handleSubmit() {
     if (creating) return
+    const rawName = inputRef.current?.value ?? newUserName
+    if (containsSecretKey(newUserName) || containsSecretKey(rawName)) {
+      rejectSecretKeyInName()
+      return
+    }
     setCreating(true)
     setCreateError("")
     try {
@@ -166,8 +115,9 @@ export default function SignUp({onClose}: SignUpProps) {
             return
           }
         } catch (err) {
+          const message = err instanceof Error ? err.message.trim() : ""
           setCreateError(
-            err instanceof Error ? err.message : "Could not create profile."
+            message && !containsSecretKey(message) ? message : "Could not create profile."
           )
           return
         }
@@ -203,7 +153,9 @@ export default function SignUp({onClose}: SignUpProps) {
       profileEvent.content = JSON.stringify(
         trimmedName ? {display_name: trimmedName, lud16: `${npub}@npub.cash`} : {}
       )
-      void profileEvent.publish(undefined, undefined, undefined, {skipContentTagging: true})
+      void profileEvent.publish(undefined, undefined, undefined, {
+        skipContentTagging: true,
+      })
 
       setShowLoginDialog(false)
     } finally {
@@ -231,7 +183,9 @@ export default function SignUp({onClose}: SignUpProps) {
           placeholder="What's your name?"
           value={newUserName}
           disabled={creating}
-          onChange={(e) => onNameChange(e)}
+          aria-invalid={createError ? true : undefined}
+          onPaste={onNamePaste}
+          onChange={onNameChange}
         />
         {createError && (
           <div role="alert" className="text-error text-sm text-center">
@@ -242,12 +196,17 @@ export default function SignUp({onClose}: SignUpProps) {
           {creating ? "Creating..." : "Create profile"}
         </button>
       </form>
-      <div
-        className="flex flex-col items-center justify-center gap-4 flex-wrap border-t pt-4 cursor-pointer"
-        onClick={onClose}
-      >
-        <span className="hover:underline">Already have a profile?</span>
-        <button className="btn btn-sm btn-neutral">Sign in</button>
+      <div className="flex flex-col items-center justify-center gap-4 flex-wrap border-t pt-4">
+        <button
+          type="button"
+          className="bg-transparent border-none p-0 text-sm text-base-content/80 hover:text-base-content hover:underline cursor-pointer"
+          onClick={onClose}
+        >
+          Already have a profile?
+        </button>
+        <button type="button" className="btn btn-sm btn-neutral" onClick={onClose}>
+          Sign in
+        </button>
       </div>
     </div>
   )

@@ -8,9 +8,9 @@ const packages = lockfile.split("\npackages:\n")[1]?.split("\nsnapshots:\n")[0] 
 
 const releases = {
   "@iris/identity": {
-    url: "https://github.com/mmalmi/iris-kit/releases/download/runtime-v0.2.48/iris-identity-0.6.4.tgz",
+    url: "https://github.com/mmalmi/iris-kit/releases/download/runtime-v0.2.61/iris-identity-0.6.6.tgz",
     integrity:
-      "sha512-t6s5MUSaxTRL+loldez19AOlDw4skZveG6269OfSwG/SDaC9gJEo2d4Q1kx0fTdrvmQquGfGHw1pddF/I11xyw==",
+      "sha512-YrLgTMSCwtyHYv7dUqrG6QOF0bdtNWeWoqmyRb7WZvCovUNAXKEMV7/zzrN1OTZjz5COoykwkdWnitjl0wuf0w==",
   },
   "@iris/nostr-content": {
     url: "https://github.com/mmalmi/iris-kit/releases/download/runtime-v0.2.24/iris-nostr-content-0.1.0.tgz",

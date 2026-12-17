@@ -1,7 +1,11 @@
-import {hexToBytes, bytesToHex} from "@noble/hashes/utils.js"
+import {bytesToHex} from "@noble/hashes/utils.js"
+import {
+  containsSecretKey,
+  parseAccountKeyInput,
+  type ParsedAccountKeyInput,
+} from "@iris/identity/signers"
 import {SecretKeySigner} from "@/lib/nostr"
-import {ChangeEvent, useEffect, useRef, useState} from "react"
-import {getPublicKey, nip19} from "nostr-tools"
+import {ChangeEvent, FormEvent, useCallback, useEffect, useRef, useState} from "react"
 import {useUserStore} from "@/stores/user"
 import {useUIStore} from "@/stores/ui"
 import classNames from "classnames"
@@ -14,13 +18,26 @@ import {
   type SharedLoginAccount,
 } from "@/utils/sharedLogin"
 import animalName from "@/utils/AnimalName"
-import {NSEC_NPUB_REGEX, HEX_REGEX} from "@/utils/validation"
 
 interface SignInProps {
   onClose: () => void
 }
 
 const hasExtension = () => typeof window.nostr?.getPublicKey === "function"
+
+function sanitizeAuthError(error: unknown, fallback: string): string {
+  let raw = ""
+  if (error instanceof Error) {
+    raw = error.message
+  } else if (typeof error === "string") {
+    raw = error
+  }
+  const trimmed = raw.trim()
+  if (!trimmed || containsSecretKey(trimmed)) {
+    return fallback
+  }
+  return trimmed
+}
 
 export default function SignIn({onClose}: SignInProps) {
   const setShowLoginDialog = useUIStore((state) => state.setShowLoginDialog)
@@ -29,6 +46,12 @@ export default function SignIn({onClose}: SignInProps) {
   const [signerPending, setSignerPending] = useState(false)
   const [signerError, setSignerError] = useState("")
   const [sharedAccounts, setSharedAccounts] = useState<SharedLoginAccount[]>([])
+
+  const onCloseRef = useRef(onClose)
+  onCloseRef.current = onClose
+
+  const keyLoginSeqRef = useRef(0)
+  const attemptedAutoKeyRef = useRef("")
 
   const [extensionAvailable, setExtensionAvailable] = useState(hasExtension)
   useEffect(() => {
@@ -53,21 +76,31 @@ export default function SignIn({onClose}: SignInProps) {
     }
   }, [])
 
-  function activateSharedAccount(pubkey: string) {
-    nostr().signer = createSharedLoginSigner(pubkey)
-    localStorage.removeItem("cashu.ndk.privateKeySignerPrivateKey")
-    localStorage.setItem("cashu.ndk.pubkey", pubkey)
-    useUserStore.setState({
-      publicKey: pubkey,
-      privateKey: "",
-      remoteSigner: null,
-      nip07Login: false,
-      sharedLogin: true,
-      linkedDevice: false,
-    })
-    setShowLoginDialog(false)
-    onClose()
-  }
+  useEffect(() => {
+    return () => {
+      keyLoginSeqRef.current += 1
+    }
+  }, [])
+
+  const activateSharedAccount = useCallback(
+    (pubkey: string) => {
+      nostr().signer = createSharedLoginSigner(pubkey)
+      localStorage.removeItem("cashu.ndk.privateKeySignerPrivateKey")
+      localStorage.setItem("cashu.ndk.pubkey", pubkey)
+      useUserStore.setState({
+        publicKey: pubkey,
+        privateKey: "",
+        remoteSigner: null,
+        nip07Login: false,
+        sharedLogin: true,
+        linkedDevice: false,
+      })
+      setInputPrivateKey("")
+      setShowLoginDialog(false)
+      onCloseRef.current()
+    },
+    [setShowLoginDialog]
+  )
 
   async function loginWithSharedAccount(account: SharedLoginAccount) {
     setSignerPending(true)
@@ -125,7 +158,7 @@ export default function SignIn({onClose}: SignInProps) {
       })
       markLocalAccountSelected(session.pubkey)
       setShowLoginDialog(false)
-      onClose()
+      onCloseRef.current()
     } catch {
       setSignerError("Could not connect to your signer. Please try again.")
     } finally {
@@ -134,49 +167,39 @@ export default function SignIn({onClose}: SignInProps) {
     }
   }
 
-  useEffect(() => {
-    const trimmed = inputPrivateKey.trim()
-    if (!trimmed || (!trimmed.match(NSEC_NPUB_REGEX) && !trimmed.match(HEX_REGEX))) {
-      return
-    }
-    // Handle npub (public key only - view mode, always local)
-    if (trimmed.startsWith("npub1")) {
-      const decoded = nip19.decode(trimmed)
-      const publicKey = decoded.data as string
-      useUserStore.setState({
-        publicKey,
-        privateKey: "",
-        remoteSigner: null,
-        nip07Login: false,
-        sharedLogin: false,
-        linkedDevice: false,
-      })
-      markLocalAccountSelected(publicKey)
-      setShowLoginDialog(false)
-      onClose()
-      return
-    }
-    // Handle nsec or 64-char hex secret key
-    let cancelled = false
-    void (async () => {
+  const loginWithParsedKey = useCallback(
+    async (parsed: ParsedAccountKeyInput) => {
+      const seq = ++keyLoginSeqRef.current
+      if (parsed.kind === "public") {
+        useUserStore.setState({
+          publicKey: parsed.pubkey,
+          privateKey: "",
+          remoteSigner: null,
+          nip07Login: false,
+          sharedLogin: false,
+          linkedDevice: false,
+        })
+        markLocalAccountSelected(parsed.pubkey)
+        setInputPrivateKey("")
+        setShowLoginDialog(false)
+        onCloseRef.current()
+        return
+      }
+
       setSignerPending(true)
       setSignerError("")
       try {
         if (sharedLogin.isEnabled()) {
-          const shared = await sharedLogin.importNsec(trimmed)
-          if (cancelled) return
+          const shared = await sharedLogin.importNsec(parsed.nsec)
+          if (keyLoginSeqRef.current !== seq) return
           if (shared) {
             activateSharedAccount(shared.pubkey)
             return
           }
         }
-        const bytes = trimmed.startsWith("nsec1")
-          ? (nip19.decode(trimmed).data as Uint8Array)
-          : hexToBytes(trimmed)
-        const hex = bytesToHex(bytes)
-        const publicKey = getPublicKey(bytes)
-        bytes.fill(0)
-        if (cancelled) return
+        const hex = bytesToHex(parsed.secretKey)
+        const publicKey = parsed.pubkey
+        if (keyLoginSeqRef.current !== seq) return
         const privateKeySigner = new SecretKeySigner(hex)
         nostr().signer = privateKeySigner
 
@@ -191,20 +214,39 @@ export default function SignIn({onClose}: SignInProps) {
         markLocalAccountSelected(publicKey)
         localStorage.setItem("cashu.ndk.privateKeySignerPrivateKey", hex)
         localStorage.setItem("cashu.ndk.pubkey", publicKey)
+        setInputPrivateKey("")
         setShowLoginDialog(false)
-        onClose()
+        onCloseRef.current()
       } catch (error) {
-        if (!cancelled) {
-          setSignerError(error instanceof Error ? error.message : "Invalid secret key.")
+        if (keyLoginSeqRef.current === seq) {
+          setSignerError(sanitizeAuthError(error, "Invalid secret key."))
         }
       } finally {
-        if (!cancelled) setSignerPending(false)
+        parsed.secretKey.fill(0)
+        if (keyLoginSeqRef.current === seq) {
+          setSignerPending(false)
+        }
       }
-    })()
-    return () => {
-      cancelled = true
+    },
+    [activateSharedAccount, setShowLoginDialog]
+  )
+
+  useEffect(() => {
+    const trimmed = inputPrivateKey.trim()
+    if (!trimmed || trimmed === attemptedAutoKeyRef.current) {
+      return
     }
-  }, [inputPrivateKey, onClose, setShowLoginDialog])
+    const parsed = parseAccountKeyInput(trimmed, {
+      allowSecretKey: true,
+      allowPublicKey: true,
+      hexMode: "secret",
+    })
+    if (!parsed) {
+      return
+    }
+    attemptedAutoKeyRef.current = trimmed
+    void loginWithParsedKey(parsed)
+  }, [inputPrivateKey, loginWithParsedKey])
 
   async function extensionLogin() {
     setSignerError("")
@@ -233,25 +275,46 @@ export default function SignIn({onClose}: SignInProps) {
       })
       markLocalAccountSelected(publicKey)
       setShowLoginDialog(false)
-      onClose()
+      onCloseRef.current()
     } catch (error) {
-      setSignerError(
-        error instanceof Error ? error.message : "Extension login was declined."
-      )
+      setSignerError(sanitizeAuthError(error, "Extension login was declined."))
     } finally {
       setSignerPending(false)
     }
   }
 
   function onPrivateKeyChange(e: ChangeEvent<HTMLInputElement>) {
-    setInputPrivateKey(e.target.value)
+    const val = e.target.value
+    setInputPrivateKey(val)
+    if (signerError) setSignerError("")
+    if (val.trim() !== attemptedAutoKeyRef.current) {
+      attemptedAutoKeyRef.current = ""
+    }
+  }
+
+  function handleKeyFormSubmit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (signerPending) return
+    const trimmed = inputPrivateKey.trim()
+    if (!trimmed) return
+    const parsed = parseAccountKeyInput(trimmed, {
+      allowSecretKey: true,
+      allowPublicKey: true,
+      hexMode: "secret",
+    })
+    if (!parsed) {
+      setSignerError("Invalid secret or public key.")
+      return
+    }
+    attemptedAutoKeyRef.current = trimmed
+    void loginWithParsedKey(parsed)
   }
 
   return (
     <div className="flex flex-col gap-4">
       <form
         className="flex flex-col items-center gap-4 flex-wrap"
-        onSubmit={(e) => e.preventDefault()}
+        onSubmit={handleKeyFormSubmit}
       >
         <h1 className="text-2xl font-bold">Sign in</h1>
         {sharedAccounts.map((account) => (
@@ -273,7 +336,11 @@ export default function SignIn({onClose}: SignInProps) {
         >
           Sign in with remote signer
         </button>
-        {signerError && <div role="alert">{signerError}</div>}
+        {signerError && (
+          <div role="alert" className="text-error text-sm text-center">
+            {signerError}
+          </div>
+        )}
         {extensionAvailable && (
           <button
             type="button"
@@ -286,23 +353,35 @@ export default function SignIn({onClose}: SignInProps) {
         )}
         <input
           autoComplete="nsec"
+          autoCapitalize="none"
+          spellCheck={false}
           type="password"
+          value={inputPrivateKey}
+          disabled={signerPending}
+          aria-invalid={signerError ? true : undefined}
           className={classNames(
             "input input-bordered w-full min-w-[280px] max-w-[90vw] text-center",
             {
-              "input-error": inputPrivateKey && inputPrivateKey.length < 60,
+              "input-error":
+                Boolean(signerError) ||
+                (Boolean(inputPrivateKey) && inputPrivateKey.trim().length < 60),
             }
           )}
           placeholder="Paste secret or public key"
-          onChange={(e) => onPrivateKeyChange(e)}
+          onChange={onPrivateKeyChange}
         />
       </form>
-      <div
-        className="flex flex-col items-center justify-center gap-4 flex-wrap border-t pt-4 cursor-pointer"
-        onClick={onClose}
-      >
-        <span className="hover:underline">Don&apos;t have a profile?</span>
-        <button className="btn btn-sm btn-neutral">Create profile</button>
+      <div className="flex flex-col items-center justify-center gap-4 flex-wrap border-t pt-4">
+        <button
+          type="button"
+          className="bg-transparent border-none p-0 text-sm text-base-content/80 hover:text-base-content hover:underline cursor-pointer"
+          onClick={onClose}
+        >
+          Don&apos;t have a profile?
+        </button>
+        <button type="button" className="btn btn-sm btn-neutral" onClick={onClose}>
+          Create profile
+        </button>
       </div>
     </div>
   )
