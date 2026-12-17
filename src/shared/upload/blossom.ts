@@ -11,7 +11,8 @@ export async function uploadToBlossom(
 ): Promise<string> {
   const sha256 = await calculateSHA256(file)
 
-  const url = `${server.url}/upload`
+  const baseUrl = server.url.trim().replace(/\/+$/, "")
+  const url = `${baseUrl}/upload`
 
   // Create a Nostr event for authentication
   const currentTime = Math.floor(Date.now() / 1000)

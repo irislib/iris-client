@@ -7,6 +7,7 @@ import {AppEvent} from "@/lib/nostr"
 import {useUserStore} from "@/stores/user"
 import {nostr} from "@/utils/nostrClient"
 import {KIND_HTTP_AUTH} from "@/utils/constants"
+import {normalizeConfiguredBlossomUrl} from "@/lib/blossomServers"
 import {uploadToBlossom} from "./upload/blossom"
 import type {MediaServer} from "./upload/types"
 
@@ -111,33 +112,63 @@ async function uploadToNip96(
 
 export function getUploadServerAttemptOrder(
   defaultMediaserver: MediaServer | null,
-  mediaservers: MediaServer[]
+  mediaservers: MediaServer[],
+  ownBlossomServers: readonly string[] = [],
+  removedMediaservers: readonly string[] = []
 ): MediaServer[] {
   const ordered: MediaServer[] = []
   const seen = new Set<string>()
+  const removed = new Set(
+    removedMediaservers
+      .map((url) => normalizeConfiguredBlossomUrl(url))
+      .filter((url): url is string => Boolean(url))
+  )
 
   const addServer = (server?: MediaServer | null) => {
     if (!server) return
-    const key = `${server.protocol}:${server.url}`
+    const normalizedUrl = server.url.trim().replace(/\/+$/, "")
+    if (!normalizedUrl) return
+    const key = `${server.protocol}:${normalizedUrl}`
     if (seen.has(key)) return
     seen.add(key)
-    ordered.push(server)
+    ordered.push(server.url === normalizedUrl ? server : {...server, url: normalizedUrl})
   }
 
   addServer(defaultMediaserver)
   mediaservers.forEach(addServer)
+
+  for (const rawUrl of ownBlossomServers) {
+    const url = normalizeConfiguredBlossomUrl(rawUrl)
+    if (!url || removed.has(url)) continue
+    addServer({url, protocol: "blossom"})
+  }
 
   return ordered
 }
 
 function getMediaServerAttemptOrder(isSubscriber: boolean): MediaServer[] {
   const userStore = useUserStore.getState()
-  if (!userStore.defaultMediaserver && userStore.mediaservers.length === 0) {
+  if (
+    !userStore.defaultMediaserver &&
+    userStore.mediaservers.length === 0 &&
+    !userStore.mediaserversCustomized
+  ) {
     userStore.ensureDefaultMediaserver(isSubscriber)
   }
 
-  const {defaultMediaserver, mediaservers} = useUserStore.getState()
-  const ordered = getUploadServerAttemptOrder(defaultMediaserver, mediaservers)
+  const {
+    defaultMediaserver,
+    mediaservers,
+    discoverOwnBlossomServers,
+    ownBlossomServers,
+    removedMediaservers,
+  } = useUserStore.getState()
+  const ordered = getUploadServerAttemptOrder(
+    defaultMediaserver,
+    mediaservers,
+    discoverOwnBlossomServers !== false ? ownBlossomServers : [],
+    removedMediaservers ?? []
+  )
   if (ordered.length === 0) throw new Error("No media server configured")
   return ordered
 }

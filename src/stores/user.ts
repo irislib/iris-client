@@ -14,6 +14,10 @@ interface MediaServer {
   isDefault?: boolean
 }
 
+function normalizeMediaServerUrl(url: string): string {
+  return url.trim().replace(/\/+$/, "")
+}
+
 export interface RelayConfig {
   url: string
   disabled?: boolean // If not set, relay is enabled by default
@@ -36,6 +40,10 @@ interface UserState {
   relayConfigs: RelayConfig[]
   mediaservers: MediaServer[]
   defaultMediaserver: MediaServer | null
+  discoverOwnBlossomServers: boolean
+  ownBlossomServers: string[]
+  mediaserversCustomized: boolean
+  removedMediaservers: string[]
 
   walletConnect: boolean
   defaultZapAmount: number
@@ -66,9 +74,12 @@ interface UserState {
   addRelay: (url: string, disabled?: boolean) => void
   removeRelay: (url: string) => void
   setMediaservers: (mediaservers: MediaServer[]) => void
-  setDefaultMediaserver: (server: MediaServer) => void
+  setDefaultMediaserver: (server: MediaServer | null) => void
   addMediaserver: (server: MediaServer) => void
   removeMediaserver: (url: string) => void
+  restoreDefaultMediaservers: (isSubscriber: boolean) => void
+  setDiscoverOwnBlossomServers: (enabled: boolean) => void
+  setOwnBlossomServers: (servers: string[]) => void
   setWalletConnect: (walletConnect: boolean) => void
   setDefaultZapAmount: (defaultZapAmount: number) => void
   setDefaultZapComment: (defaultZapComment: string) => void
@@ -109,6 +120,10 @@ export const useUserStore = create<UserState>()(
         relayConfigs: DEFAULT_RELAYS.map((url) => ({url})),
         mediaservers: [],
         defaultMediaserver: null,
+        discoverOwnBlossomServers: true,
+        ownBlossomServers: [],
+        mediaserversCustomized: false,
+        removedMediaservers: [],
         walletConnect: false,
         defaultZapAmount: 0,
         defaultZapComment: "",
@@ -127,7 +142,10 @@ export const useUserStore = create<UserState>()(
       }
 
       const actions = {
-        setPublicKey: (publicKey: string) => set({publicKey}),
+        setPublicKey: (publicKey: string) =>
+          set((state) =>
+            state.publicKey === publicKey ? state : {publicKey, ownBlossomServers: []}
+          ),
         setPrivateKey: (privateKey: string) => set({privateKey}),
         setNip07Login: (nip07Login: boolean) => set({nip07Login}),
         setSharedLogin: (sharedLogin: boolean) => set({sharedLogin}),
@@ -200,16 +218,92 @@ export const useUserStore = create<UserState>()(
             }
           })
         },
-        setMediaservers: (mediaservers: MediaServer[]) => set({mediaservers}),
-        setDefaultMediaserver: (server: MediaServer) => set({defaultMediaserver: server}),
+        setMediaservers: (mediaservers: MediaServer[]) =>
+          set((state) => {
+            const nextUrls = new Set(
+              mediaservers.map((s) => normalizeMediaServerUrl(s.url)).filter(Boolean)
+            )
+            const removed = new Set(
+              state.removedMediaservers
+                .map(normalizeMediaServerUrl)
+                .filter((u) => Boolean(u) && !nextUrls.has(u))
+            )
+            for (const prev of state.mediaservers) {
+              const normalized = normalizeMediaServerUrl(prev.url)
+              if (normalized && !nextUrls.has(normalized)) {
+                removed.add(normalized)
+              }
+            }
+            return {
+              mediaservers,
+              mediaserversCustomized: true,
+              removedMediaservers: [...removed],
+            }
+          }),
+        setDefaultMediaserver: (server: MediaServer | null) =>
+          set((state) => {
+            const normalized = server ? normalizeMediaServerUrl(server.url) : ""
+            return {
+              defaultMediaserver: server,
+              mediaserversCustomized: true,
+              removedMediaservers: normalized
+                ? state.removedMediaservers.filter(
+                    (u) => normalizeMediaServerUrl(u) !== normalized
+                  )
+                : state.removedMediaservers,
+            }
+          }),
         addMediaserver: (server: MediaServer) =>
-          set((state) => ({
-            mediaservers: [...new Set([...state.mediaservers, server])],
-          })),
+          set((state) => {
+            const normalized = normalizeMediaServerUrl(server.url)
+            const normalizedServer = normalized ? {...server, url: normalized} : server
+            const exists = state.mediaservers.some(
+              (s) =>
+                s.protocol === normalizedServer.protocol &&
+                normalizeMediaServerUrl(s.url) === normalized
+            )
+            return {
+              mediaservers: exists
+                ? state.mediaservers
+                : [...state.mediaservers, normalizedServer],
+              mediaserversCustomized: true,
+              removedMediaservers: normalized
+                ? state.removedMediaservers.filter(
+                    (u) => normalizeMediaServerUrl(u) !== normalized
+                  )
+                : state.removedMediaservers,
+            }
+          }),
         removeMediaserver: (url: string) =>
+          set((state) => {
+            const normalized = normalizeMediaServerUrl(url)
+            const removed = new Set(
+              state.removedMediaservers.map(normalizeMediaServerUrl).filter(Boolean)
+            )
+            if (normalized) removed.add(normalized)
+            return {
+              mediaservers: state.mediaservers.filter(
+                (s) => normalizeMediaServerUrl(s.url) !== normalized
+              ),
+              mediaserversCustomized: true,
+              removedMediaservers: [...removed],
+            }
+          }),
+        restoreDefaultMediaservers: (isSubscriber: boolean) => {
+          const defaults = getDefaultServers(isSubscriber)
+          set({
+            mediaservers: defaults,
+            defaultMediaserver: defaults[0],
+            mediaserversCustomized: false,
+            removedMediaservers: [],
+          })
+        },
+        setDiscoverOwnBlossomServers: (enabled: boolean) =>
           set((state) => ({
-            mediaservers: state.mediaservers.filter((s) => s.url !== url),
+            discoverOwnBlossomServers: enabled,
+            ownBlossomServers: enabled ? state.ownBlossomServers : [],
           })),
+        setOwnBlossomServers: (servers: string[]) => set({ownBlossomServers: servers}),
         setWalletConnect: (walletConnect: boolean) => set({walletConnect}),
         setDefaultZapAmount: (defaultZapAmount: number) => set({defaultZapAmount}),
         setDefaultZapComment: (defaultZapComment: string) => set({defaultZapComment}),
@@ -244,7 +338,11 @@ export const useUserStore = create<UserState>()(
         reset: () => set(initialState),
         ensureDefaultMediaserver: (isSubscriber: boolean) =>
           set((state) => {
-            if (!state.defaultMediaserver) {
+            if (
+              !state.defaultMediaserver &&
+              state.mediaservers.length === 0 &&
+              !state.mediaserversCustomized
+            ) {
               const defaults = getDefaultServers(isSubscriber)
               return {
                 mediaservers: defaults,
@@ -297,6 +395,20 @@ export const useUserStore = create<UserState>()(
           relays: relayConfigs
             .filter((config) => !config.disabled)
             .map((config) => config.url),
+          discoverOwnBlossomServers:
+            typeof saved.discoverOwnBlossomServers === "boolean"
+              ? saved.discoverOwnBlossomServers
+              : currentState.discoverOwnBlossomServers,
+          ownBlossomServers: [],
+          mediaserversCustomized:
+            typeof saved.mediaserversCustomized === "boolean"
+              ? saved.mediaserversCustomized
+              : currentState.mediaserversCustomized,
+          removedMediaservers: Array.isArray(saved.removedMediaservers)
+            ? saved.removedMediaservers.filter(
+                (url): url is string => typeof url === "string"
+              )
+            : currentState.removedMediaservers,
         }
       },
       onRehydrateStorage: () => (state, error) => {

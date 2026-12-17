@@ -1,22 +1,31 @@
 import {useSubscriptionStatus} from "@/shared/hooks/useSubscriptionStatus"
-import {ChangeEvent, useState, useEffect, useRef} from "react"
+import {ChangeEvent, useState, useEffect, useRef, useSyncExternalStore} from "react"
 import {useUserStore} from "@/stores/user"
 import {useSettingsStore} from "@/stores/settings"
-import {getDefaultServers, stripHttps} from "./mediaservers-utils"
+import {stripHttps} from "./mediaservers-utils"
 import {SettingsGroup} from "@/shared/components/settings/SettingsGroup"
 import {SettingsGroupItem} from "@/shared/components/settings/SettingsGroupItem"
 import {SettingsInputItem} from "@/shared/components/settings/SettingsInputItem"
 import {DefaultImgProxy, DefaultVidProxy} from "@/shared/utils/imgproxy"
+import {
+  clearHashtreeUploadFailure,
+  getHashtreeUploadFailure,
+  subscribeHashtreeUploadFailure,
+} from "@/lib/hashtree"
 import {toSafeHttpUrl} from "@/utils/utils"
 
 function MediaServers() {
   const {
     mediaservers,
     defaultMediaserver,
+    discoverOwnBlossomServers,
+    ownBlossomServers,
+    mediaserversCustomized,
     setDefaultMediaserver,
     addMediaserver,
     removeMediaserver,
-    setMediaservers,
+    restoreDefaultMediaservers,
+    setDiscoverOwnBlossomServers,
     ensureDefaultMediaserver,
     publicKey,
   } = useUserStore()
@@ -25,21 +34,25 @@ function MediaServers() {
   const [newProtocol, setNewProtocol] = useState<"blossom" | "nip96">("blossom")
   const {isSubscriber, isLoading} = useSubscriptionStatus(publicKey)
   const prevIsSubscriber = useRef(isSubscriber)
+  const uploadFailure = useSyncExternalStore(
+    subscribeHashtreeUploadFailure,
+    getHashtreeUploadFailure
+  )
 
   useEffect(() => {
-    if (!isLoading) {
+    if (!isLoading && !mediaserversCustomized) {
       ensureDefaultMediaserver(isSubscriber)
     }
-  }, [isSubscriber, isLoading, ensureDefaultMediaserver])
+  }, [isSubscriber, isLoading, mediaserversCustomized, ensureDefaultMediaserver])
 
   useEffect(() => {
     if (!isLoading && prevIsSubscriber.current !== isSubscriber) {
-      const defaults = getDefaultServers(isSubscriber)
-      setMediaservers(defaults)
-      setDefaultMediaserver(defaults[0])
+      if (!mediaserversCustomized) {
+        restoreDefaultMediaservers(isSubscriber)
+      }
       prevIsSubscriber.current = isSubscriber
     }
-  }, [isSubscriber, isLoading, setMediaservers, setDefaultMediaserver])
+  }, [isSubscriber, isLoading, mediaserversCustomized, restoreDefaultMediaservers])
 
   function handleDefaultServerChange(e: ChangeEvent<HTMLSelectElement>) {
     const selectedServer = mediaservers.find((s) => s.url === e.target.value)
@@ -52,8 +65,8 @@ function MediaServers() {
     const trimmed = newServer.trim()
     if (!trimmed) return
     const candidate = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`
-    const safeUrl = toSafeHttpUrl(candidate)
-    if (safeUrl && !mediaservers.some((s) => s.url === safeUrl)) {
+    const safeUrl = toSafeHttpUrl(candidate)?.replace(/\/+$/, "")
+    if (safeUrl && !mediaservers.some((s) => s.url.replace(/\/+$/, "") === safeUrl)) {
       addMediaserver({
         url: safeUrl,
         protocol: newProtocol,
@@ -66,24 +79,52 @@ function MediaServers() {
   function handleRemoveServer(url: string) {
     removeMediaserver(url)
     if (defaultMediaserver?.url === url) {
-      // Set default to first available server or nostr.build
       const remainingServers = mediaservers.filter((s) => s.url !== url)
-      setDefaultMediaserver(remainingServers[0] || getDefaultServers(isSubscriber)[0])
+      setDefaultMediaserver(remainingServers[0] || null)
     }
   }
 
   function handleRestoreDefaults() {
-    const defaults = getDefaultServers(isSubscriber)
-    setMediaservers(defaults)
-    setDefaultMediaserver(defaults[0])
+    restoreDefaultMediaservers(isSubscriber)
   }
+
+  const serverErrorEntries = uploadFailure
+    ? Object.entries(uploadFailure.serverErrors)
+    : []
 
   return (
     <div className="bg-base-200 min-h-full">
       <div className="p-4">
         <div className="space-y-6">
+          {uploadFailure && (
+            <div
+              role="alert"
+              className={`alert ${uploadFailure.exhausted ? "alert-error" : "alert-warning"} text-sm`}
+            >
+              <div className="flex-1 min-w-0">
+                <div className="font-medium">
+                  Encrypted Blossom upload failed: {uploadFailure.message}
+                </div>
+                {serverErrorEntries.length > 0 && (
+                  <div className="text-xs opacity-80 mt-1 break-words">
+                    {serverErrorEntries
+                      .map(([server, err]) => `${stripHttps(server)}: ${err}`)
+                      .join(" · ")}
+                  </div>
+                )}
+              </div>
+              <button
+                type="button"
+                className="btn btn-ghost btn-xs"
+                onClick={clearHashtreeUploadFailure}
+              >
+                Dismiss
+              </button>
+            </div>
+          )}
+
           <SettingsGroup title="Default Server">
-            <SettingsGroupItem isLast>
+            <SettingsGroupItem>
               <div className="flex justify-between items-center">
                 <span>Media Server</span>
                 <select
@@ -98,6 +139,27 @@ function MediaServers() {
                     </option>
                   ))}
                 </select>
+              </div>
+            </SettingsGroupItem>
+
+            <SettingsGroupItem isLast>
+              <div className="flex flex-col gap-1">
+                <div className="flex justify-between items-center gap-4">
+                  <span>Use Nostr Blossom servers (kind 10063)</span>
+                  <input
+                    type="checkbox"
+                    aria-label="Use Nostr Blossom servers (kind 10063)"
+                    className="toggle toggle-primary"
+                    checked={discoverOwnBlossomServers}
+                    onChange={(e) => setDiscoverOwnBlossomServers(e.target.checked)}
+                  />
+                </div>
+                <div className="text-xs text-base-content/70">
+                  Discover your published Blossom servers from Nostr for uploads.
+                  {discoverOwnBlossomServers && ownBlossomServers.length > 0
+                    ? ` Discovered: ${ownBlossomServers.map(stripHttps).join(", ")}`
+                    : ""}
+                </div>
               </div>
             </SettingsGroupItem>
           </SettingsGroup>
@@ -164,7 +226,7 @@ function MediaServers() {
           </SettingsGroup>
 
           <SettingsGroup title="Configured Servers">
-            <SettingsGroupItem>
+            <SettingsGroupItem isLast={mediaservers.length === 0}>
               <div className="flex justify-between items-center">
                 <span className="text-sm text-base-content/70">
                   {mediaservers.length} server{mediaservers.length !== 1 ? "s" : ""}

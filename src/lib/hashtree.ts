@@ -11,22 +11,112 @@ import {
   isNHash,
   nhashDecode,
   nhashEncode,
+  toHex,
+  type BlossomServer,
   type BlossomSigner,
+  type Store,
 } from "@hashtree/core"
-import {createFileStore} from "./fileStore"
+import {getBlossomServerSignature, resolveHashtreeBlossomServers} from "./blossomServers"
+import {createFileStore, hasPendingFileUploads, type ManagedFileStore} from "./fileStore"
 import {getPeerRuntime} from "./peerRuntime"
 import {AppEvent} from "@/lib/nostr"
+import {useToastStore} from "@/stores/toast"
 import {useUserStore} from "@/stores/user"
 import {KIND_BLOSSOM_AUTH} from "@/utils/constants"
 import {nostr} from "@/utils/nostrClient"
 
-const DEFAULT_BLOSSOM_SERVERS = [
-  {url: "https://upload.iris.to", write: true, read: true},
-  {url: "https://cdn.iris.to", write: false, read: true},
-]
+const UPLOAD_FAILURE_TOAST_COOLDOWN_MS = 30_000
 
-let blossomStore: BlossomStore | null = null
+export interface HashtreeUploadFailure {
+  message: string
+  serverErrors: Record<string, string>
+  timestamp: number
+  exhausted: boolean
+}
+
+let fileStore: ManagedFileStore | null = null
 let hashTree: HashTree | null = null
+let activePublicKey: string | null = null
+let activeServerSignature: string | null = null
+let subscribedToUserStore = false
+
+let lastUploadFailure: HashtreeUploadFailure | null = null
+const uploadFailureListeners = new Set<() => void>()
+let lastFailureToastAt = 0
+let exhaustedToastShown = false
+
+function setUploadFailure(next: HashtreeUploadFailure | null) {
+  if (lastUploadFailure === null && next === null) return
+  lastUploadFailure = next
+  for (const listener of uploadFailureListeners) {
+    listener()
+  }
+}
+
+export function getHashtreeUploadFailure(): HashtreeUploadFailure | null {
+  return lastUploadFailure
+}
+
+export function subscribeHashtreeUploadFailure(listener: () => void): () => void {
+  uploadFailureListeners.add(listener)
+  return () => {
+    uploadFailureListeners.delete(listener)
+  }
+}
+
+export function clearHashtreeUploadFailure(): void {
+  lastFailureToastAt = 0
+  exhaustedToastShown = false
+  setUploadFailure(null)
+}
+
+export function getHashtreeBlossomServers(): BlossomServer[] {
+  return resolveHashtreeBlossomServers(useUserStore.getState())
+}
+
+export function resetHashTree(): void {
+  fileStore?.dispose()
+  fileStore = null
+  hashTree = null
+  activePublicKey = null
+  activeServerSignature = null
+  clearHashtreeUploadFailure()
+}
+
+function ensureUserStoreSubscription() {
+  if (subscribedToUserStore || typeof useUserStore.subscribe !== "function") return
+  subscribedToUserStore = true
+  useUserStore.subscribe((state, prevState) => {
+    if (state.publicKey !== prevState.publicKey) {
+      resetHashTree()
+      return
+    }
+    if (!state.publicKey) {
+      if (hashTree) resetHashTree()
+      return
+    }
+    const nextSignature = getBlossomServerSignature(resolveHashtreeBlossomServers(state))
+    const prevSignature = getBlossomServerSignature(
+      resolveHashtreeBlossomServers(prevState)
+    )
+    if (
+      nextSignature !== prevSignature ||
+      (activeServerSignature !== null && activeServerSignature !== nextSignature)
+    ) {
+      resetHashTree()
+      const currentPubkey = state.publicKey
+      void hasPendingFileUploads().then((hasPending) => {
+        if (hasPending && useUserStore.getState().publicKey === currentPubkey) {
+          try {
+            getHashTree()
+          } catch {
+            // Sign-out or missing credentials can race with async check.
+          }
+        }
+      })
+    }
+  })
+}
 
 function createSigner(): BlossomSigner {
   return async (event) => {
@@ -48,25 +138,129 @@ function createSigner(): BlossomSigner {
 }
 
 function getHashTree(): HashTree {
-  if (!hashTree) {
-    if (!useUserStore.getState().publicKey) {
-      throw new Error("Not logged in")
-    }
+  ensureUserStoreSubscription()
 
-    blossomStore = new BlossomStore({
-      servers: DEFAULT_BLOSSOM_SERVERS,
+  const userState = useUserStore.getState()
+  if (!userState.publicKey) {
+    resetHashTree()
+    throw new Error("Not logged in")
+  }
+
+  const servers = resolveHashtreeBlossomServers(userState)
+  const signature = getBlossomServerSignature(servers)
+
+  if (
+    hashTree &&
+    (activePublicKey !== userState.publicKey || activeServerSignature !== signature)
+  ) {
+    resetHashTree()
+  }
+
+  if (!hashTree) {
+    const ownerPubkey = userState.publicKey
+    const inFlightPuts = new Set<string>()
+    const successfulPutHashes = new Set<string>()
+    const lastServerErrors = new Map<string, string>()
+
+    const store = new BlossomStore({
+      servers,
       signer: createSigner(),
       getTimeoutMs: 8000,
       putTimeoutMs: 15000,
       maxConcurrentWrites: 2,
+      logger: (entry) => {
+        if (entry.operation !== "put") return
+        if (entry.success) {
+          if (inFlightPuts.has(entry.hash)) {
+            successfulPutHashes.add(entry.hash)
+          }
+          lastServerErrors.delete(entry.server)
+        } else {
+          const message = entry.error || "Upload failed"
+          lastServerErrors.set(entry.server, message)
+          console.warn(
+            `[Hashtree] Blossom upload failed for ${entry.server} (${entry.hash.slice(0, 12)}): ${message}`
+          )
+        }
+      },
     })
 
-    hashTree = new HashTree({
-      store: createFileStore(
-        blossomStore,
-        async (hash) => (await getPeerRuntime())?.provider.fetch(hash) ?? null
-      ),
-    })
+    // BlossomStore.put returns false when a blob already exists (HTTP 200/409 or HEAD skip)
+    // as well as when it gives up after repeated failures. Track logged put successes so
+    // already-present blobs are removed from the outbox instead of retried as failures.
+    const remote: Store = {
+      async put(hash, data) {
+        const hashHex = toHex(hash)
+        inFlightPuts.add(hashHex)
+        successfulPutHashes.delete(hashHex)
+        try {
+          const uploaded = await store.put(hash, data)
+          return uploaded || successfulPutHashes.has(hashHex)
+        } finally {
+          inFlightPuts.delete(hashHex)
+          successfulPutHashes.delete(hashHex)
+        }
+      },
+      get: (hash) => store.get(hash),
+      has: (hash) => store.has(hash),
+      delete: (hash) => store.delete(hash),
+    }
+
+    fileStore = createFileStore(
+      remote,
+      async (hash) => (await getPeerRuntime())?.provider.fetch(hash) ?? null,
+      {
+        onUploadSuccess: () => {
+          lastServerErrors.clear()
+          clearHashtreeUploadFailure()
+        },
+        onUploadFailure: ({error, consecutiveFailures, exhausted}) => {
+          if (useUserStore.getState().publicKey !== ownerPubkey) return
+          const noWriteServers = store.getWriteServers().length === 0
+          const message = noWriteServers
+            ? "No Blossom write servers configured"
+            : error.message || "Blossom upload failed"
+          const now = Date.now()
+          setUploadFailure({
+            message,
+            serverErrors: Object.fromEntries(lastServerErrors),
+            timestamp: now,
+            exhausted,
+          })
+          console.warn(`[Hashtree] Background Blossom upload failed: ${message}`)
+
+          const shouldToast =
+            (exhausted && !exhaustedToastShown) ||
+            (consecutiveFailures === 1 &&
+              now - lastFailureToastAt >= UPLOAD_FAILURE_TOAST_COOLDOWN_MS)
+          if (shouldToast) {
+            lastFailureToastAt = now
+            if (exhausted) exhaustedToastShown = true
+            let toastMessage =
+              "Encrypted file upload to Blossom failed. Retrying — check Media Servers settings."
+            if (noWriteServers) {
+              toastMessage =
+                "Encrypted file upload failed: no Blossom write servers configured."
+            } else if (exhausted) {
+              toastMessage =
+                "Encrypted file upload failed on all Blossom servers. Check Media Servers settings."
+            }
+            useToastStore
+              .getState()
+              .addToast(
+                toastMessage,
+                exhausted || noWriteServers ? "error" : "warning",
+                8000,
+                "/settings/mediaservers"
+              )
+          }
+        },
+      }
+    )
+
+    hashTree = new HashTree({store: fileStore})
+    activePublicKey = ownerPubkey
+    activeServerSignature = signature
   }
 
   return hashTree

@@ -28,4 +28,24 @@ describe("getUploadServerAttemptOrder", () => {
       {url: "https://blossom.primal.net", protocol: "blossom" as const},
     ])
   })
+
+  it("appends discovered own Blossom servers without duplicates and skips removed servers", () => {
+    const defaultServer = {url: "https://blossom.band", protocol: "blossom" as const}
+    const ordered = getUploadServerAttemptOrder(
+      defaultServer,
+      [defaultServer, {url: "https://cdn.nostrcheck.me", protocol: "nip96" as const}],
+      [
+        "https://blossom.band/",
+        "https://removed.blossom.example",
+        "https://own.blossom.example/",
+      ],
+      ["https://removed.blossom.example"]
+    )
+
+    expect(ordered).toEqual([
+      defaultServer,
+      {url: "https://cdn.nostrcheck.me", protocol: "nip96" as const},
+      {url: "https://own.blossom.example", protocol: "blossom" as const},
+    ])
+  })
 })
