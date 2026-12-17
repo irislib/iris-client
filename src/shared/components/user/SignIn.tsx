@@ -13,6 +13,7 @@ import {
   SHARED_LOGIN_REMOTE_SIGNER_PERMISSIONS,
   type SharedLoginAccount,
 } from "@/utils/sharedLogin"
+import animalName from "@/utils/AnimalName"
 import {NSEC_NPUB_REGEX, HEX_REGEX} from "@/utils/validation"
 
 interface SignInProps {
@@ -261,7 +262,7 @@ export default function SignIn({onClose}: SignInProps) {
             disabled={signerPending}
             onClick={() => void loginWithSharedAccount(account)}
           >
-            Continue as {account.name || `${account.npub.slice(0, 12)}...`} (Iris Login)
+            Continue as {account.name || animalName(account.pubkey)} (Iris Login)
           </button>
         ))}
         <button

@@ -14,7 +14,7 @@ import {usePrivateMessagesStore} from "@/stores/privateMessages"
 import {useDraftStore} from "@/stores/draft"
 import {revokeCurrentDevice} from "@/shared/services/PrivateChats"
 import {createDebugLogger} from "@/utils/createDebugLogger"
-import {clearLocalStoragePreservingSharedLogin} from "@/utils/sharedLogin"
+import {clearLocalStoragePreservingSharedLogin, sharedLogin} from "@/utils/sharedLogin"
 
 const {log, error} = createDebugLogger(DEBUG_NAMESPACES.UTILS)
 
@@ -42,9 +42,17 @@ function DeleteAccount() {
     ndkInstance.pool.relays.clear()
   }
 
-  async function cleanupStorage() {
+  async function cleanupStorage(wasSharedLogin: boolean, deletedPubkey: string) {
     try {
-      await clearLocalStoragePreservingSharedLogin(true)
+      let removedFromSharedLogin = false
+      if (wasSharedLogin && deletedPubkey && sharedLogin.isEnabled()) {
+        removedFromSharedLogin = await sharedLogin
+          .removeAccount(deletedPubkey)
+          .catch(() => false)
+      }
+      await clearLocalStoragePreservingSharedLogin(true, {
+        localOnly: !wasSharedLogin || removedFromSharedLogin,
+      })
       await localforage.clear()
     } catch (err) {
       error("Error clearing storage:", err)
@@ -77,6 +85,7 @@ function DeleteAccount() {
   }
 
   async function performLogout() {
+    const {sharedLogin: wasSharedLogin, publicKey} = useUserStore.getState()
     try {
       try {
         log("[Logout] Unsubscribing from notifications")
@@ -107,7 +116,13 @@ function DeleteAccount() {
     } finally {
       try {
         log("[Logout] Final cleanup")
-        await withTimeout(Promise.all([cleanupStorage(), cleanupServiceWorker()]), 5000)
+        await withTimeout(
+          Promise.all([
+            cleanupStorage(wasSharedLogin, publicKey),
+            cleanupServiceWorker(),
+          ]),
+          5000
+        )
       } catch (e) {
         error("Error during final cleanup:", e)
       } finally {

@@ -22,6 +22,7 @@ import {useUserStore} from "@/stores/user"
 import {useNavigate} from "@/navigation"
 import {nostr} from "@/utils/nostrClient"
 import {watchLatestEvent} from "@/utils/watchLatestEvent"
+import {getSharedLoginBackupUrl, getSharedLoginOrigin} from "@/utils/sharedLogin"
 import ProxyImg from "@/shared/components/ProxyImg"
 import {
   customProfileFields,
@@ -40,6 +41,7 @@ export function ProfileSettings() {
 function ProfileSettingsEditor({myPubKey}: {myPubKey: string}) {
   const navigate = useNavigate()
   const canBackUpKey = useUserStore((state) => Boolean(state.privateKey))
+  const isSharedLogin = useUserStore((state) => state.sharedLogin)
   const aboutId = useId()
 
   const profileUpload = useFileUpload({
@@ -69,7 +71,12 @@ function ProfileSettingsEditor({myPubKey}: {myPubKey: string}) {
     [currentSource]
   )
   const newProfile = {...baseValues, ...edits}
-  const npubCashAddress = `${nip19.npubEncode(myPubKey)}@npub.cash`
+  const npub = nip19.npubEncode(myPubKey)
+  const npubCashAddress = `${npub}@npub.cash`
+  const sharedLoginBackupUrl =
+    isSharedLogin && myPubKey
+      ? getSharedLoginBackupUrl(npub, getSharedLoginOrigin())
+      : null
 
   const initialCustom = useMemo(
     () =>
@@ -252,7 +259,7 @@ function ProfileSettingsEditor({myPubKey}: {myPubKey: string}) {
         </div>
 
         <div className="space-y-6">
-          {canBackUpKey && (
+          {canBackUpKey ? (
             <SettingsGroup title="This device">
               <SettingsButton
                 label="Back up secret key"
@@ -260,7 +267,25 @@ function ProfileSettingsEditor({myPubKey}: {myPubKey: string}) {
                 isLast
               />
             </SettingsGroup>
-          )}
+          ) : sharedLoginBackupUrl ? (
+            <SettingsGroup title="Secret key">
+              <SettingsGroupItem isLast>
+                <div className="flex flex-col space-y-1">
+                  <a
+                    href={sharedLoginBackupUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="link link-info"
+                  >
+                    Back up key on login.iris.to
+                  </a>
+                  <span className="text-xs text-base-content/60">
+                    Your secret key is managed by Iris Login across Iris apps.
+                  </span>
+                </div>
+              </SettingsGroupItem>
+            </SettingsGroup>
+          ) : null}
           {loadError && (
             <div role="alert">
               <p>{loadError}</p>

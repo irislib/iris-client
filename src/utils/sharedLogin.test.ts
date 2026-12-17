@@ -1,5 +1,8 @@
+import fs from "node:fs"
+import path from "node:path"
 import {describe, expect, it, vi} from "vitest"
 import {generateSecretKey, getPublicKey, nip19} from "nostr-tools"
+import animalName from "./AnimalName"
 import {
   applySharedLoginFlag,
   createSharedLoginAppHelper,
@@ -140,6 +143,21 @@ function makeFakeClient(initial: {
       activePubkey = null
       updatedAt += 100
       return buildSession()
+    },
+    async removeAccount(pubkey: string) {
+      const normalized = pubkey.toLowerCase()
+      calls.push(`removeAccount:${normalized}`)
+      failIfUnavailable()
+      const idx = accounts.findIndex((a) => a.pubkey === normalized)
+      if (idx === -1) return {removed: false, session: buildSession()}
+      accounts.splice(idx, 1)
+      if (activePubkey === normalized) {
+        const fallback = accounts.at(-1)?.pubkey ?? null
+        activePubkey = fallback
+        status = fallback ? "active" : "signed_out"
+        updatedAt += 100
+      }
+      return {removed: true, session: buildSession()}
     },
     destroy() {
       calls.push("destroy")
@@ -328,8 +346,53 @@ describe("sharedLogin", () => {
       const extPubkey = getPublicKey(generateSecretKey())
       const ext = await helper.registerExtension({pubkey: extPubkey})
       expect(ext?.pubkey).toBe(extPubkey)
+      // Verify localOnly sign-out preserves flag and clears localStorage without calling global signOut
+      fake.calls.length = 0
+      storage.setItem("other.key", "value2")
+      await clearLocalStoragePreservingSharedLogin(true, {localOnly: true})
+      expect(storage.getItem("other.key")).toBeNull()
+      expect(storage.getItem(IRIS_LOGIN_ENABLED_STORAGE_KEY)).toBe("1")
+      expect(helper.readSelection()).toEqual({kind: "signed_out"})
+      expect(fake.calls).not.toContain("signOut")
+
+      // Verify removeAccount removes the shared identity from login.iris.to and clears selection
+      const delSk = generateSecretKey()
+      const delPk = getPublicKey(delSk)
+      const importedForDelete = await helper.importNsec(nip19.nsecEncode(delSk))
+      expect(importedForDelete?.pubkey).toBe(delPk)
+      expect(helper.readSelection()).toEqual({kind: "shared", pubkey: delPk})
+      expect(await helper.removeAccount(delPk)).toBe(true)
+      expect(fake.calls).toContain(`removeAccount:${delPk}`)
+      expect(helper.readSelection()).toBeNull()
     } finally {
       setSharedLoginForTests(null)
     }
+  })
+
+  it("wires animalName fallback, localOnly logout, shared account removal on delete, and profile backup link", () => {
+    const read = (rel: string) => fs.readFileSync(path.resolve(process.cwd(), rel), "utf8")
+    const signInSource = read("src/shared/components/user/SignIn.tsx")
+    const deleteSource = read("src/pages/settings/DeleteAccount.tsx")
+    const logoutSource = read("src/pages/settings/Logout.tsx")
+    const profileSource = read("src/pages/settings/Profile.tsx")
+
+    // SignIn uses animalName(account.pubkey) instead of truncated npub.
+    expect(animalName("a".repeat(64))).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+$/)
+    expect(signInSource).toContain("animalName(account.pubkey)")
+    expect(signInSource).not.toContain("account.npub.slice(")
+
+    // DeleteAccount captures state before reset() and removes sharedLogin accounts from login.iris.to.
+    expect(deleteSource).toMatch(/sharedLogin\s*\.removeAccount\(deletedPubkey\)/)
+    expect(deleteSource).toContain("localOnly: !wasSharedLogin || removedFromSharedLogin")
+
+    // Logout captures sharedLogin before reset() and passes localOnly: !wasSharedLogin.
+    expect(logoutSource).toContain("const {sharedLogin: wasSharedLogin} = useUserStore.getState()")
+    expect(logoutSource).toContain("localOnly: !wasSharedLogin")
+
+    // Profile shows login.iris.to backup link for sharedLogin accounts using getSharedLoginOrigin().
+    expect(profileSource).toContain(
+      "getSharedLoginBackupUrl(npub, getSharedLoginOrigin())"
+    )
+    expect(profileSource).toContain("Back up key on login.iris.to")
   })
 })

@@ -115,7 +115,8 @@ export function markLocalAccountSelected(pubkey: string): void {
 }
 
 export async function clearLocalStoragePreservingSharedLogin(
-  markSignedOut: boolean
+  markSignedOut: boolean,
+  options: {localOnly?: boolean} = {}
 ): Promise<void> {
   let savedFlag: string | null = null
   let wasEnabled = false
@@ -134,7 +135,7 @@ export async function clearLocalStoragePreservingSharedLogin(
     // Storage access is best-effort.
   }
   if (markSignedOut && wasEnabled) {
-    await sharedLogin.signOut()
+    await sharedLogin.signOut(options.localOnly ? {localOnly: true} : undefined)
   }
 }
 

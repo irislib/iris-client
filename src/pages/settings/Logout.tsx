@@ -77,9 +77,11 @@ function Logout() {
     ndkInstance.pool.relays.clear()
   }
 
-  async function cleanupStorage() {
+  async function cleanupStorage(wasSharedLogin: boolean) {
     try {
-      await clearLocalStoragePreservingSharedLogin(true)
+      await clearLocalStoragePreservingSharedLogin(true, {
+        localOnly: !wasSharedLogin,
+      })
       await localforage.clear()
     } catch (err) {
       error("Error clearing storage:", err)
@@ -128,6 +130,7 @@ function Logout() {
   }
 
   async function performLogout() {
+    const {sharedLogin: wasSharedLogin} = useUserStore.getState()
     try {
       // Both remote operations need the signer, but neither depends on the other.
       // Preserve device revocation's delivery window before deleting its retry queue.
@@ -162,7 +165,7 @@ function Logout() {
         log("[Logout] Final cleanup")
         await withTimeout(
           Promise.all([
-            cleanupStorage(),
+            cleanupStorage(wasSharedLogin),
             cleanupSessionManagerStorage(),
             cleanupServiceWorker(),
           ]),
