@@ -28,19 +28,19 @@ const releases = {
       "sha512-XwTcDf82GcQFfCchw5m0ZMcASndT91TszSUD5TPEMzm23PmVcPXYu4PBrAdLnKZYmkkFRoI9TzXFWBaSQw1xUg==",
   },
   "@fips/core": {
-    url: "https://github.com/mmalmi/fips-ts/releases/download/runtime-v0.0.73/fips-core-0.0.68.tgz",
+    url: "https://github.com/mmalmi/fips-ts/releases/download/runtime-v0.0.74/fips-core-0.0.69.tgz",
     integrity:
-      "sha512-jJYhFLNAUEGuz6mgsgQ+NiRdw2hKRcHfsjLSTVDC8TB3y8t4tM/VNeCkurE+C51fVQ/ggGW3UxVgbmImJ9x1jw==",
+      "sha512-BbbmIog9/u3AEWxK/uF3gtlf9cRRY1TW36EVn4WZauBazmCdo6Oc3ZxCwGYt8i7IYTUsTryY7QhVOO2fpZZECg==",
   },
   "@fips/transport-webrtc": {
-    url: "https://github.com/mmalmi/fips-ts/releases/download/runtime-v0.0.73/fips-transport-webrtc-0.0.72.tgz",
+    url: "https://github.com/mmalmi/fips-ts/releases/download/runtime-v0.0.74/fips-transport-webrtc-0.0.73.tgz",
     integrity:
-      "sha512-eRMJEh0syUEu7iR5xz5nVbiE1kQPTJuwjGyEOBA6sL1C78KbiBFvhcY/17bB6YQP8adi1Uv9gXfge3sZMBkjxA==",
+      "sha512-5P6HsaEEdWr2FRzaFkDmHoxznYmjhCuXlWk5Sh5zYvzVYoo/Oq4b8zz59wO8ZBeajRFiksgGd5VI38mV1vQqkQ==",
   },
   "@fips/transport-websocket": {
-    url: "https://github.com/mmalmi/fips-ts/releases/download/runtime-v0.0.73/fips-transport-websocket-0.0.26.tgz",
+    url: "https://github.com/mmalmi/fips-ts/releases/download/runtime-v0.0.74/fips-transport-websocket-0.0.27.tgz",
     integrity:
-      "sha512-qzridjIguX++kpXYJr0ZKDA59LstnaKWD74unH5bWeg4/LAn1XBxNsfomJKlJeEUh4D43RuUUTfJc56mFxVJpQ==",
+      "sha512-j6eLXrz1/SnAyj2fa4unl1e32i6KMdlwgMlmd3KcofngAe70G7Jc8CjKbtmddhtyqSFAAgYuLN4fZ7AL10jQgw==",
   },
   "nostr-pubsub": {
     url: "https://github.com/mmalmi/nostr-pubsub/releases/download/nostr-pubsub-ts-v0.5.55/nostr-pubsub-0.5.55.tgz",
@@ -63,9 +63,9 @@ const releases = {
       "sha512-vj45ry4n+gaXnGBIfg+FeySdjZcSVofUO+cgQj9boqoAqh9D3EJhQO0Y/o1tXvMcDOFT0G1w6RJxu7H1dv6y9g==",
   },
   "@hashtree/fips-transport": {
-    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.79/hashtree-fips-transport-0.5.14.tgz",
+    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.82/hashtree-fips-transport-0.5.15.tgz",
     integrity:
-      "sha512-O/yo3nZIZewUh4bcQI9s9zrb/Yd67ewGQzKJHLeZUh9R9OoswiIodAt3P0t/zNxewGRGYSN70X5ScBYyOqL5sA==",
+      "sha512-wC7pKzd2nGyTG/YLUxnG5pKKBhZ8VIkftiO0ddXqtYyk5x1qdj1srqfPdFhDoYitahlbd15wjqr+VzSBVs+//w==",
   },
   "@hashtree/dexie": {
     url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.72/hashtree-dexie-0.1.18.tgz",
@@ -109,19 +109,19 @@ const releases = {
       "sha512-XkfW9Z+9TYSIzcpRGHtMXhoUm+Ol2N1RtUiZXxoEmaDUaVaLlpgGBNaujpcRmeDYX0IoGmYQ8v2eqOe7pTJjGg==",
   },
   "@fips/browser": {
-    url: "https://github.com/mmalmi/fips-ts/releases/download/runtime-v0.0.73/fips-browser-0.0.33.tgz",
+    url: "https://github.com/mmalmi/fips-ts/releases/download/runtime-v0.0.74/fips-browser-0.0.34.tgz",
     integrity:
-      "sha512-AHC3yHBPdCVnTV0GxwsDsXVlDQ62TxsvEdiofWpAmIydisFLskrIIBIWrthq9sWhhoyOnQsnq+QcLa2gowKW2Q==",
+      "sha512-WaUEUg6HOJPZ4MfOF4Uw3rdrdRejYZDMIi38HAQ5AlbQld4Bvmf6W0ae7ssOAxqyCK8+rIBtg3NePQxMAgBZzw==",
   },
   "@fips/transport-ethernet": {
-    url: "https://github.com/mmalmi/fips-ts/releases/download/runtime-v0.0.73/fips-transport-ethernet-0.0.50.tgz",
+    url: "https://github.com/mmalmi/fips-ts/releases/download/runtime-v0.0.74/fips-transport-ethernet-0.0.51.tgz",
     integrity:
-      "sha512-XOm6gFLvvEfZwvAJgzeoWRxMA+9HlGc9x1fD7tE43LYyvsvROA+nKOmF4KSKUKN8xZbsJxHnizxaKPrOjyqdJQ==",
+      "sha512-dvJ3YBksobJsu1ZZ5xk77zp7+7zhpCtItKBNtDgTmBtNceKOHY/Am6wmSsELSQbicjYpXrlgbX5iflxiPzAn7A==",
   },
   "@fips/transport-memory": {
-    url: "https://github.com/mmalmi/fips-ts/releases/download/runtime-v0.0.73/fips-transport-memory-0.0.28.tgz",
+    url: "https://github.com/mmalmi/fips-ts/releases/download/runtime-v0.0.74/fips-transport-memory-0.0.29.tgz",
     integrity:
-      "sha512-BB0scuFVAlH1W1mFsxvs8o2y1hjAY6gLSS2waE05pwkJzYeqvJm+XzY/lLC6D8yAtzfmMkuoo11sempd8CdI5A==",
+      "sha512-43JAs75ZBAO0TGzZU6AAjRXvMoyQQ4S6L7YqV/38MH6c+2oLfutQrxN50s+8tx1ekN9bKyUXJjBgpAYIjnsevg==",
   },
   "@fips/tcp": {
     url: "https://github.com/mmalmi/fips-tcp/releases/download/fips-tcp-ts-v0.2.10/fips-tcp-0.2.10.tgz",
