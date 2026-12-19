@@ -25,10 +25,10 @@ index 02c9baf..856a8aa 100644
  import { FipsNostrPubsubClient, FipsNostrPubsubEventSource, openPublicPeerFeedSource, publicPeerSource } from 'nostr-pubsub';
  import { fromHex, toHex } from '@hashtree/core';
  import { FipsNode, identityFromSecretKey, } from '@fips/core';
-@@ -61,9 +62,12 @@ async function createBrowserProvider(options, { relays, webSocketTransport }) {
-         allowIncomingPeer: options.allowIncomingPeer,
-         logger: options.logger,
-     });
+@@ -74,9 +75,12 @@ async function createBrowserProvider(options, { relays, webSocketTransport }) {
+     if (options.peerResourceBudget && options.isPayingPeer) {
+         peerResourceBudget.setPayingPeerChecker(options.isPayingPeer);
+     }
 +    const networkStats = new BrowserNetworkStats();
      const node = new FipsNode({
          identity,
@@ -37,8 +37,8 @@ index 02c9baf..856a8aa 100644
 +            ? [networkStats.observe(webSocketTransport), networkStats.observe(webRtcTransport)]
 +            : [networkStats.observe(webRtcTransport)],
          forwarding: options.forwarding ?? true,
+         sharing: peerResourceBudget.enabled ? peerResourceBudget.sharing : undefined,
          routingMode: 'reply_learned',
-         logger: options.logger,
 @@ -109,6 +113,7 @@ async function createBrowserProvider(options, { relays, webSocketTransport }) {
          skipLocalCacheWrite: options.skipLocalCacheWrite,
      });
@@ -196,10 +196,10 @@ index 1cb91ba..8a37f27 100644
    readonly webRtcTransport: WebRtcTransport;
    readonly webSocketTransport?: WebSocketTransport;
    stop(): Promise<void>;
-@@ -149,9 +152,12 @@ async function createBrowserProvider(
-     allowIncomingPeer: options.allowIncomingPeer,
-     logger: options.logger,
-   });
+@@ -164,9 +167,12 @@ async function createBrowserProvider(
+   if (options.peerResourceBudget && options.isPayingPeer) {
+     peerResourceBudget.setPayingPeerChecker(options.isPayingPeer);
+   }
 +  const networkStats = new BrowserNetworkStats();
    const node = new FipsNode({
      identity,
@@ -208,8 +208,8 @@ index 1cb91ba..8a37f27 100644
 +      ? [networkStats.observe(webSocketTransport), networkStats.observe(webRtcTransport)]
 +      : [networkStats.observe(webRtcTransport)],
      forwarding: options.forwarding ?? true,
+     sharing: peerResourceBudget.enabled ? peerResourceBudget.sharing : undefined,
      routingMode: 'reply_learned',
-     logger: options.logger,
 @@ -196,6 +202,7 @@ async function createBrowserProvider(
      skipLocalCacheWrite: options.skipLocalCacheWrite,
    });
