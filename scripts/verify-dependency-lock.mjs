@@ -48,9 +48,9 @@ const releases = {
       "sha512-o1zMXzETK6z3EEwMCv70EVN99X9U+l5jp0Kwd0rVtJejQM/4eauluHUePyLqsRyy1Hyz2TwQC3e6kK3Qj3nJTg==",
   },
   "@hashtree/nostr": {
-    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.81/hashtree-nostr-0.2.19.tgz",
+    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.84/hashtree-nostr-0.2.20.tgz",
     integrity:
-      "sha512-ZyaJdLidiQewJkGZ87BHmyRO8TXE7sWj4rW6Dm5RLs8oaTDB6PA1am7FdV/Vf/zXDM4fs6w7SYsGL1HL/mbHJA==",
+      "sha512-mS+qfJGbcS1anVkgirO6TBryNAQTXnlryPo+DQaaGybkW0zIEmeZJ2Ram8MaTxSEr30Gm7p3p9yaw2xVhUp1nw==",
   },
   "@hashtree/nostr-pubsub": {
     url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.78/hashtree-nostr-pubsub-0.1.23.tgz",
@@ -58,9 +58,9 @@ const releases = {
       "sha512-5gttW8xxOU8s+i0VzimeeoBBkFTrnEeLdBLXEy0jKO1aixK8Gx+SIZjMH5uLILcd2/u7eQGt81A5yEOdOOwT/g==",
   },
   "@hashtree/worker": {
-    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.81/hashtree-worker-0.4.47.tgz",
+    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.84/hashtree-worker-0.4.48.tgz",
     integrity:
-      "sha512-vj45ry4n+gaXnGBIfg+FeySdjZcSVofUO+cgQj9boqoAqh9D3EJhQO0Y/o1tXvMcDOFT0G1w6RJxu7H1dv6y9g==",
+      "sha512-Kfl1GqAuijODSIFZIoJDeWPXyEV/eu4uNhgRgy1uULzzccsvZJIwc47pGRHTnMXJtY6DIupghdYfnl8I4gxSEg==",
   },
   "@hashtree/fips-transport": {
     url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.83/hashtree-fips-transport-0.5.16.tgz",
@@ -73,9 +73,9 @@ const releases = {
       "sha512-hOtLKDVpyjfCTc3psPzxCbZvNNIpSFajqoOQ7Wvql5AIusY90OEkX7MeSNwy8ui+Nf4n+WwzWTmjeyQ7CLx7+A==",
   },
   "@hashtree/core": {
-    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.81/hashtree-core-0.4.8.tgz",
+    url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.84/hashtree-core-0.4.9.tgz",
     integrity:
-      "sha512-zrew9my79T4Ec919iFDUH69TNsFDHmYw0mX9r42ZSgHnLwJS0Axh2bY/pkq/Ef2NvxSlyoRfmjlQZmQkwypM+g==",
+      "sha512-1klxNLnCZMs9X+sfQ4oZmINXsgDwzCH8Wkh271572mZZk7uS04crxgaEkKbLCZj4aMS6Rhkg40lH9THrcNQrzw==",
   },
   "@hashtree/index": {
     url: "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.66/hashtree-index-0.1.23.tgz",
