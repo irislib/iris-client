@@ -19,7 +19,7 @@ export const MEDIASERVERS = {
   },
   nostr_check: {
     url: "https://cdn.nostrcheck.me",
-    protocol: "nip96" as const,
+    protocol: "blossom" as const,
   },
 }
 
