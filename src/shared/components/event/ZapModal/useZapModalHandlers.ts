@@ -1,8 +1,8 @@
 import {ChangeEvent, Dispatch, SetStateAction} from "react"
-import {LnPayCb, AppEvent, zapInvoiceFromEvent, UserProfile} from "@/lib/nostr"
+import {LnPayCb, AppEvent, UserProfile} from "@/lib/nostr"
 import {savePaymentMetadata} from "@/stores/paymentMetadata"
 import {nostr} from "@/utils/nostrClient"
-import {getZapAmount} from "@/utils/nostr"
+import {parseZapReceipt} from "@/utils/nostr"
 import {KIND_ZAP_RECEIPT, DEBUG_NAMESPACES} from "@/utils/constants"
 import {createDebugLogger} from "@/utils/createDebugLogger"
 
@@ -218,7 +218,7 @@ export function useZapModalHandlers(params: UseZapModalHandlersParams) {
         params.event,
         amount,
         params.zapMessage || "",
-        params.profile.lud16!, // We already checked it exists above
+        params.profile.lud16 || params.profile.lud06!,
         signer
       )
 
@@ -247,27 +247,33 @@ export function useZapModalHandlers(params: UseZapModalHandlersParams) {
   }
 
   const fetchZapReceipt = () => {
+    if (!params.bolt11Invoice) return
     const filter = {
       kinds: [KIND_ZAP_RECEIPT],
       ["#e"]: [params.event.id],
     }
     try {
       const sub = nostr().subscribe(filter)
+      let active = true
 
       sub?.on("event", async (zapEvent: AppEvent) => {
-        sub.stop()
-        const receiptInvoice = zapEvent.tagValue("bolt11")
-        if (receiptInvoice) {
-          const amountPaid = await getZapAmount(zapEvent)
-          const zapRequest = zapInvoiceFromEvent(zapEvent)
-          const amountRequested = zapRequest?.amount ? zapRequest.amount / 1000 : -1
-
-          if (params.bolt11Invoice === receiptInvoice && amountPaid === amountRequested) {
-            params.setZapped(true)
-            params.onClose()
-          }
+        if (zapEvent.tagValue("bolt11") !== params.bolt11Invoice) return
+        const receipt = await parseZapReceipt(zapEvent)
+        if (
+          active &&
+          receipt &&
+          receipt.amountMsats === String(Number(params.zapAmount) * 1000)
+        ) {
+          active = false
+          sub.stop()
+          params.setZapped(true)
+          params.onClose()
         }
       })
+      return () => {
+        active = false
+        sub.stop()
+      }
     } catch (error) {
       warn("Unable to fetch zap receipt", error)
     }

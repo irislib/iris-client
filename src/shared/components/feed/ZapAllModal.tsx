@@ -4,7 +4,7 @@ import {RiCheckLine, RiCloseLine, RiPlayFill} from "@remixicon/react"
 import Modal from "@/shared/components/ui/Modal"
 import {usePublicKey, useUserStore} from "@/stores/user"
 import {useWalletProviderStore} from "@/stores/walletProvider"
-import {createAndPublishZapInvoice} from "@/utils/zapUtils"
+import {createAndPublishZapInvoice, parseZapReceipt} from "@/utils/zapUtils"
 import {savePaymentMetadata} from "@/stores/paymentMetadata"
 import {nostr} from "@/utils/nostrClient"
 import {getMainThreadDb} from "@/lib/nostr/db"
@@ -113,26 +113,22 @@ function ZapAllModal({events, onClose}: ZapAllModalProps) {
         const sub = nostr().subscribe(filter)
         let found = false
 
+        const pending: Promise<void>[] = []
         sub?.on("event", (zapEvent: AppEvent) => {
-          // Check if this zap is from me
-          const description = zapEvent.tags?.find((t) => t[0] === "description")?.[1]
-          if (description) {
-            try {
-              const zapRequest = JSON.parse(description)
-              if (zapRequest.pubkey === myPubKey) {
+          pending.push(
+            parseZapReceipt(zapEvent).then((receipt) => {
+              if (receipt?.pubkey === myPubKey) {
                 found = true
                 sub.stop()
                 resolve(true)
               }
-            } catch (e) {
-              // Invalid JSON, skip
-            }
-          }
+            })
+          )
         })
 
         sub?.on("eose", () => {
           sub.stop()
-          resolve(found)
+          void Promise.all(pending).then(() => resolve(found))
         })
 
         // Timeout after 2 seconds

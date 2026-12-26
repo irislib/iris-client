@@ -1,6 +1,5 @@
 import {AppEvent, Signer, CacheMode} from "@/lib/nostr"
-import {decode} from "light-bolt11-decoder"
-import {nip19, type NostrEvent} from "nostr-tools"
+import {type NostrEvent} from "nostr-tools"
 import {makeZapRequest} from "nostr-tools/nip57"
 import {nostr, DEFAULT_RELAYS} from "@/utils/nostrClient"
 import {KIND_ZAP_RECEIPT} from "@/utils/constants"
@@ -8,6 +7,7 @@ import {bech32} from "@scure/base"
 import debug from "debug"
 import {getEventGroup, inheritGroupTags} from "@/groups/activity"
 import {publishGroupEvent} from "@/groups/publish"
+import {positiveMsats, validateInvoice, readBoundZapReceipt} from "./zapValidation"
 
 const log = debug("iris:zapUtils")
 
@@ -22,38 +22,32 @@ export function getZappingUser(event: AppEvent, npub = true) {
   } catch (e) {
     return null
   }
-  if (npub) {
-    nip19.npubEncode(obj.pubkey)
-  }
+  if (!obj || typeof obj.pubkey !== "string" || !/^[0-9a-f]{64}$/.test(obj.pubkey))
+    return null
   return obj.pubkey
 }
 
 export async function getZapAmount(event: AppEvent) {
-  const invoice = event.tagValue("bolt11")
-  if (invoice) {
-    const decodedInvoice = decode(invoice)
-    const amountSection = decodedInvoice.sections.find(
-      (section: {name: string}) => section.name === "amount"
-    )
-    if (amountSection && "value" in amountSection) {
-      // Convert millisatoshis to bits
-      return Math.floor(parseInt(String(amountSection.value)) / 1000)
-    }
-  }
-  return 0
+  return (await parseZapReceipt(event))?.amount ?? 0
 }
 
 /** Report the running zap total for an event as receipts arrive. Returns a stop function. */
 export function watchZappedAmount(event: AppEvent, onAmount: (amount: number) => void) {
   let zappedAmount = 0
+  let stopped = false
+  const payments = new Set<string>()
   const sub = nostr().subscribe({kinds: [KIND_ZAP_RECEIPT], ["#e"]: [event.id]})
   sub.on("event", async (receipt: AppEvent) => {
-    const amount = await getZapAmount(receipt).catch(() => 0)
-    if (!amount) return
-    zappedAmount += amount
+    const zap = await parseZapReceipt(receipt)
+    if (stopped || !zap || payments.has(zap.paymentKey)) return
+    payments.add(zap.paymentKey)
+    zappedAmount += zap.amount
     onAmount(zappedAmount)
   })
-  return () => sub.stop()
+  return () => {
+    stopped = true
+    sub.stop()
+  }
 }
 
 /**
@@ -74,9 +68,9 @@ async function createZapInvoiceInternal(
   signer: Signer,
   isDonation = false
 ): Promise<string> {
+  positiveMsats(amountMsats)
   // Fetch LNURL data
-  const [name, domain] = lud16.split("@")
-  const lnurlEndpoint = `https://${domain}/.well-known/lnurlp/${name}`
+  const lnurlEndpoint = lightningEndpoint(lud16)
 
   const lnurlResponse = await fetch(lnurlEndpoint)
   if (!lnurlResponse.ok) {
@@ -132,7 +126,8 @@ async function createZapInvoiceInternal(
   // Get the invoice from the LNURL endpoint
   const invoiceUrl = new URL(lnurlData.callback)
   invoiceUrl.searchParams.append("amount", amountMsats.toString())
-  invoiceUrl.searchParams.append("nostr", JSON.stringify(zapRequestEvent.rawEvent()))
+  const description = JSON.stringify(zapRequestEvent.rawEvent())
+  invoiceUrl.searchParams.append("nostr", description)
 
   const invoiceResponse = await fetch(invoiceUrl.toString())
   if (!invoiceResponse.ok) {
@@ -146,6 +141,7 @@ async function createZapInvoiceInternal(
     throw new Error("No invoice returned from LNURL endpoint")
   }
 
+  validateInvoice(invoice, amountMsats, description)
   return invoice
 }
 
@@ -179,13 +175,8 @@ export async function createAndPublishZapInvoice(
   lud16: string,
   signer: Signer
 ): Promise<string> {
-  // Parse lightning address
-  const [name, domain] = lud16.split("@")
-  if (!name || !domain) {
-    throw new Error("Invalid lightning address format")
-  }
-
-  const lnurlEndpoint = `https://${domain}/.well-known/lnurlp/${name}`
+  positiveMsats(amountMsats)
+  const lnurlEndpoint = lightningEndpoint(lud16)
 
   const lnurlResponse = await fetch(lnurlEndpoint)
   if (!lnurlResponse.ok) {
@@ -230,7 +221,8 @@ export async function createAndPublishZapInvoice(
   // Get the invoice from the LNURL endpoint
   const invoiceUrl = new URL(lnurlData.callback)
   invoiceUrl.searchParams.append("amount", amountMsats.toString())
-  invoiceUrl.searchParams.append("nostr", JSON.stringify(zapRequestEvent.rawEvent()))
+  const description = JSON.stringify(zapRequestEvent.rawEvent())
+  invoiceUrl.searchParams.append("nostr", description)
 
   const invoiceResponse = await fetch(invoiceUrl.toString())
   if (!invoiceResponse.ok) {
@@ -244,6 +236,7 @@ export async function createAndPublishZapInvoice(
     throw new Error("No invoice returned from LNURL endpoint")
   }
 
+  validateInvoice(invoice, amountMsats, description)
   return invoice
 }
 
@@ -256,57 +249,57 @@ export interface ZapInfo {
   bolt11?: string // invoice for deduplication
 }
 
-/**
- * Parse a zap receipt event (kind 9735) into structured data
- */
-export function parseZapReceipt(
+const receiptServices = new Map<
+  string,
+  {expires: number; signer: Promise<string | null>}
+>()
+
+async function getReceiptService(recipient: string): Promise<string | null> {
+  const cached = receiptServices.get(recipient)
+  if (cached && cached.expires > Date.now()) return cached.signer
+  const signer = (async () => {
+    const user = nostr().getUser({pubkey: recipient})
+    await user.fetchProfile()
+    const address = user.profile?.lud16 || user.profile?.lud06
+    if (!address) return null
+    const endpoint = lightningEndpoint(address)
+    const response = await fetch(endpoint, {signal: AbortSignal.timeout(10_000)})
+    if (!response.ok) return null
+    const data = await response.json()
+    return data.allowsNostr === true && /^[0-9a-f]{64}$/.test(data.nostrPubkey)
+      ? (data.nostrPubkey as string)
+      : null
+  })().catch(() => null)
+  if (receiptServices.size >= 256)
+    receiptServices.delete(receiptServices.keys().next().value!)
+  receiptServices.set(recipient, {expires: Date.now() + 5 * 60_000, signer})
+  // Transient failures must be retryable, rather than hiding receipts for the TTL.
+  void signer.then((key) => {
+    if (!key && receiptServices.get(recipient)?.signer === signer)
+      receiptServices.delete(recipient)
+  })
+  return signer
+}
+
+/** Return a receipt only after invoice, request, and recipient service verification. */
+export async function parseZapReceipt(
   zapEvent: AppEvent
-): (ZapInfo & {amountMsats: string; paymentKey: string}) | null {
-  const invoice = zapEvent.tagValue("bolt11")
-  if (!invoice) return null
-
+): Promise<(ZapInfo & {amountMsats: string; paymentKey: string}) | null> {
   try {
-    const decodedInvoice = decode(invoice)
-    const amountSection = decodedInvoice.sections.find(
-      (section: {name: string}) => section.name === "amount"
-    )
-
-    if (!amountSection || !("value" in amountSection)) return null
-
-    const hash = decodedInvoice.sections.find(
-      (section) => section.name === "payment_hash"
-    )
-    const paymentKey =
-      hash?.name === "payment_hash" && /^[0-9a-f]{64}$/i.test(hash.value)
-        ? hash.value.toLowerCase()
-        : invoice.toLowerCase()
-    const amountMsats = String(amountSection.value)
-    const zappingUser = getZappingUser(zapEvent)
-
-    // Extract comment from description tag
-    let comment = ""
-    const description = zapEvent.tagValue("description")
-    if (description) {
-      try {
-        const descEvent = JSON.parse(description)
-        comment = descEvent.content || ""
-      } catch {
-        // Ignore parse errors
-      }
-    }
-
+    const bound = readBoundZapReceipt(zapEvent.rawEvent() as NostrEvent)
+    // Resolve from the recipient's profile, never an endpoint supplied by the receipt.
+    if (zapEvent.pubkey !== (await getReceiptService(bound.recipient))) return null
     return {
       id: zapEvent.id,
-      amount: Math.floor(parseInt(amountMsats) / 1000),
-      amountMsats,
-      paymentKey,
-      pubkey: zappingUser,
-      comment,
+      amount: Number(BigInt(bound.amountMsats) / 1000n),
+      amountMsats: bound.amountMsats,
+      paymentKey: bound.paymentKey,
+      pubkey: bound.request.pubkey,
+      comment: bound.request.content,
       event: zapEvent,
-      bolt11: invoice,
+      bolt11: bound.invoice,
     }
-  } catch (error) {
-    console.warn("Failed to parse zap receipt:", error)
+  } catch {
     return null
   }
 }
@@ -356,6 +349,17 @@ function decodeLNURL(lnurl: string): string {
   return new TextDecoder().decode(decoded.bytes)
 }
 
+function lightningEndpoint(address: string): string {
+  if (address.toLowerCase().startsWith("lnurl")) {
+    const endpoint = new URL(decodeLNURL(address))
+    if (endpoint.protocol !== "https:") throw new Error("Invalid payment endpoint")
+    return endpoint.toString()
+  }
+  const [name, domain] = address.split("@")
+  if (!name || !domain) throw new Error("Invalid lightning address")
+  return `https://${domain}/.well-known/lnurlp/${encodeURIComponent(name)}`
+}
+
 /**
  * Get invoice from lightning address or LNURL with optional comment
  */
@@ -364,19 +368,8 @@ export async function getLNURLInvoice(
   amountSats: number,
   comment?: string
 ): Promise<string> {
-  let lnurlEndpoint: string
-
-  // Check if it's a bech32 LNURL
-  if (input.toLowerCase().startsWith("lnurl")) {
-    lnurlEndpoint = decodeLNURL(input)
-  } else {
-    // Lightning address format
-    const [name, domain] = input.split("@")
-    if (!name || !domain) {
-      throw new Error("Invalid lightning address format")
-    }
-    lnurlEndpoint = `https://${domain}/.well-known/lnurlp/${name}`
-  }
+  positiveMsats(amountSats * 1000)
+  const lnurlEndpoint = lightningEndpoint(input)
 
   const lnurlResponse = await fetch(lnurlEndpoint)
   if (!lnurlResponse.ok) {
@@ -426,6 +419,7 @@ export async function getLNURLInvoice(
     throw new Error("No invoice returned from LNURL endpoint")
   }
 
+  validateInvoice(invoiceData.pr, amountMsats, lnurlData.metadata)
   return invoiceData.pr
 }
 

@@ -1,10 +1,11 @@
+import {useZapReceipt} from "@/shared/hooks/useZapReceipt"
 import {GroupEventScope} from "@/groups/GroupContext"
 import {nip19} from "nostr-tools"
 import {useEffect, useMemo, useState, useRef, memo} from "react"
 import {AppEvent, EventSubscription} from "@/lib/nostr"
 import classNames from "classnames"
 
-import {isRepost, getZappingUser} from "@/utils/nostr.ts"
+import {isRepost} from "@/utils/nostr.ts"
 import {getEventIdHex, handleEventContent} from "@/shared/components/event/utils.ts"
 import RepostHeader from "@/shared/components/event/RepostHeader.tsx"
 import FeedItemActions from "../reactions/FeedItemActions.tsx"
@@ -263,6 +264,8 @@ function FeedItem({
     </>
   )
 
+  const verifiedZap = useZapReceipt(event ?? undefined)
+
   if (!event && loadingEvent && eventIdHex) {
     return (
       <div className={wrapperClasses}>
@@ -285,8 +288,8 @@ function FeedItem({
     )
   }
 
-  // Hide zap receipts if we can't get the zapping user
-  if (event.kind === KIND_ZAP_RECEIPT && !getZappingUser(event, false)) {
+  // Receipts become visible only after verifying the recipient service and invoice.
+  if (event.kind === KIND_ZAP_RECEIPT && !verifiedZap) {
     return null
   }
 

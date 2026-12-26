@@ -391,7 +391,8 @@ const startNotificationsSubscriptionNow = async (
       content = event.content
     } else if (event.kind === KIND_ZAP_RECEIPT) {
       const zapAmount = await getZapAmount(event)
-      content = zapAmount > 0 ? zapAmount.toString() : undefined
+      if (zapAmount <= 0) return
+      content = zapAmount.toString()
     } else if (event.kind === KIND_PICTURE_FIRST) {
       content = event.content
     }

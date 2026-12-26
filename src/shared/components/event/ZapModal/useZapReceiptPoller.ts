@@ -1,13 +1,12 @@
 import {useEffect} from "react"
 
-export function useZapReceiptPoller(showQRCode: boolean, fetchZapReceipt: () => void) {
+export function useZapReceiptPoller(
+  showQRCode: boolean,
+  fetchZapReceipt: () => (() => void) | undefined
+) {
   useEffect(() => {
-    const timer = setInterval(() => {
-      fetchZapReceipt()
-    }, 2500)
-
-    return () => {
-      clearInterval(timer)
-    }
-  }, [showQRCode])
+    if (!showQRCode) return
+    // Keep one live subscription until payment, dismissal, or a changed invoice.
+    return fetchZapReceipt()
+  }, [showQRCode, fetchZapReceipt])
 }

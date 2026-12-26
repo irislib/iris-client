@@ -39,18 +39,19 @@ export default function ZapsBar({event}: ZapsBarProps) {
       ["#e"]: [event.id],
     }
 
+    let active = true
     const sub = nostr().subscribe(filter)
     const processedEvents = new Set<string>()
 
-    sub?.on("event", (zapEvent: AppEvent) => {
+    sub?.on("event", async (zapEvent: AppEvent) => {
       // Skip if already processed
       if (processedEvents.has(zapEvent.id)) {
         return
       }
       processedEvents.add(zapEvent.id)
 
-      const zapInfo = parseZapReceipt(zapEvent)
-      if (zapInfo) {
+      const zapInfo = await parseZapReceipt(zapEvent)
+      if (active && zapInfo) {
         setZaps((prev) => {
           const exists = prev.some((z) => z.id === zapEvent.id)
           if (exists) return prev
@@ -63,6 +64,7 @@ export default function ZapsBar({event}: ZapsBarProps) {
     })
 
     return () => {
+      active = false
       sub.stop()
     }
   }, [event.id, group?.ref.id, group?.ref.creator])

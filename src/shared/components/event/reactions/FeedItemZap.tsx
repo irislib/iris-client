@@ -293,12 +293,12 @@ function FeedItemZap({event, feedItemRef, showReactionCounts = true}: FeedItemZa
 
     try {
       // Group activity stays live; ordinary feeds close at EOSE to bound subscriptions.
+      let active = true
       const sub = nostr().subscribe(filter, {closeOnEose: !group})
 
       sub?.on("event", async (zapEvent: AppEvent) => {
-        // if (shouldHideEvent(zapEvent)) return // blah. disabling this check enables fake receipts but what can we do
-        const zapInfo = parseZapReceipt(zapEvent)
-        if (zapInfo) {
+        const zapInfo = await parseZapReceipt(zapEvent)
+        if (active && zapInfo) {
           setZapsByAuthor((prev) => {
             const newMap = new Map(prev)
             const authorZaps = newMap.get(zapInfo.pubkey) ?? []
@@ -321,6 +321,7 @@ function FeedItemZap({event, feedItemRef, showReactionCounts = true}: FeedItemZa
       })
 
       return () => {
+        active = false
         sub.stop()
       }
     } catch (error) {

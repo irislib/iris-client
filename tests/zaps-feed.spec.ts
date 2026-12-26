@@ -1,6 +1,8 @@
 import {expect, test} from "@playwright/test"
 import {finalizeEvent, generateSecretKey, getPublicKey, nip19} from "nostr-tools"
 import {startNostrRelay} from "../dev-relay/nostr-relay"
+import {testInvoice} from "../src/utils/zapTestFixtures"
+import {mockZapNetwork} from "./utils/zap-network"
 import {signUp} from "./auth.setup"
 
 test("zaps show their target once while replies keep their parent context", async ({
@@ -29,6 +31,7 @@ test("zaps show their target once while replies keep their parent context", asyn
       tags: [
         ["e", post.id],
         ["p", post.pubkey],
+        ["amount", "21000"],
       ],
       content: "Thanks for this post!",
       created_at: now + 2,
@@ -43,18 +46,48 @@ test("zaps show their target once while replies keep their parent context", asyn
         ["p", post.pubkey],
         ["P", getPublicKey(viewer)],
         ["description", JSON.stringify(zapRequest)],
+        ["bolt11", testInvoice(JSON.stringify(zapRequest))],
       ],
       content: "",
       created_at: now + 3,
     },
     zapper
   )
+  const wrongService = finalizeEvent({...zap, created_at: now + 4}, generateSecretKey())
+  const wrongAmount = finalizeEvent(
+    {
+      ...zap,
+      created_at: now + 5,
+      tags: zap.tags.map((tag) =>
+        tag[0] === "bolt11"
+          ? ["bolt11", testInvoice(JSON.stringify(zapRequest), 100000000)]
+          : tag
+      ),
+    },
+    zapper
+  )
   const relay = await startNostrRelay({
     port: 0,
-    initialEvents: [post, reply, zap],
+    initialEvents: [
+      post,
+      reply,
+      zap,
+      wrongService,
+      wrongAmount,
+      finalizeEvent(
+        {
+          kind: 0,
+          tags: [],
+          content: JSON.stringify({lud16: "recipient@payments.invalid"}),
+          created_at: now,
+        },
+        author
+      ),
+    ],
   })
 
   try {
+    await mockZapNetwork(page, getPublicKey(zapper))
     await page.addInitScript((port) => {
       window.__HTREE_SERVER_URL__ = `http://127.0.0.1:${port}`
     }, relay.port)
@@ -69,6 +102,12 @@ test("zaps show their target once while replies keep their parent context", asyn
     await expect(zapItem.getByText(zapRequest.content, {exact: false})).toBeVisible()
     await expect(main.getByText(post.content, {exact: true})).toHaveCount(1)
     await expect(postItem).toHaveCount(0)
+    await expect(
+      main.locator(`[data-testid="feed-item"][data-event-id="${wrongService.id}"]`)
+    ).toHaveCount(0)
+    await expect(
+      main.locator(`[data-testid="feed-item"][data-event-id="${wrongAmount.id}"]`)
+    ).toHaveCount(0)
     await page.screenshot({path: testInfo.outputPath("zaps-feed.png")})
 
     // Direct links use the same receipt rendering with parent context enabled.

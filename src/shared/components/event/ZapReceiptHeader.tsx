@@ -1,10 +1,9 @@
 import {UserRow} from "@/shared/components/user/UserRow"
 import {RiFlashlightFill, RiMoreLine} from "@remixicon/react"
 import {AppEvent} from "@/lib/nostr"
-import {useEffect, useState} from "react"
-import {decode} from "light-bolt11-decoder"
+import {useState} from "react"
+import {useZapReceipt} from "@/shared/hooks/useZapReceipt"
 import {formatAmount} from "@/utils/utils"
-import {getZappingUser} from "@/utils/nostr"
 import {ReactionContent} from "@/shared/components/event/reactions/ReactionContent"
 import Dropdown from "@/shared/components/ui/Dropdown.tsx"
 import FeedItemDropdown from "./reactions/FeedItemDropdown.tsx"
@@ -20,40 +19,18 @@ function ZapReceiptHeader({
   referredEvent,
   showAuthor = true,
 }: ZapReceiptHeaderProps) {
-  const [zappedAmount, setZappedAmount] = useState<number>()
-  const [zapComment, setZapComment] = useState<string>("")
+  const receipt = useZapReceipt(event)
+  const zappedAmount = receipt?.amount
+  const zapComment = receipt?.comment
   const [showDropdown, setShowDropdown] = useState(false)
   const [dropdownPosition, setDropdownPosition] = useState<{clientY?: number}>({})
-  const zappingUser = getZappingUser(event, false)
-
-  useEffect(() => {
-    const invoice = event.tagValue("bolt11")
-    if (invoice) {
-      const decodedInvoice = decode(invoice)
-      const amountSection = decodedInvoice.sections.find(
-        (section: {name: string}) => section.name === "amount"
-      )
-      if (amountSection && "value" in amountSection) {
-        setZappedAmount(Math.floor(parseInt(String(amountSection.value)) / 1000))
-      }
-    }
-
-    const description = event.tagValue("description")
-    if (description) {
-      try {
-        const descEvent = JSON.parse(description)
-        setZapComment(descEvent.content || "")
-      } catch (e) {
-        // ignore
-      }
-    }
-  }, [event])
+  const zappingUser = receipt?.pubkey
 
   if (!zappingUser) {
     return null
   }
 
-  const zapRecipient = event.tags.find((tag) => tag[0] === "P" || tag[0] === "p")?.[1]
+  const zapRecipient = event.tagValue("p")
 
   return (
     <div className="flex items-center gap-1 text-sm flex-wrap justify-between w-full">

@@ -21,13 +21,14 @@ export default function Zaps({event}: {event: AppEvent}) {
     const payments = new PostZapPayments()
     const seen = new Set<string>()
     let frame = 0
+    let active = true
     const sub = nostr().subscribe({kinds: [KIND_ZAP_RECEIPT], "#e": [event.id]})
-    sub.on("event", (raw: AppEvent) => {
+    sub.on("event", async (raw: AppEvent) => {
       if (seen.has(raw.id)) return
       seen.add(raw.id)
-      const receipt = parseZapReceipt(raw)
+      const receipt = await parseZapReceipt(raw)
       const zap = receipt && readPostZap(receipt, event.id)
-      if (!zap || !payments.add(zap)) return
+      if (!active || !zap || !payments.add(zap)) return
       if (!frame)
         frame = requestAnimationFrame(() => {
           frame = 0
@@ -35,6 +36,7 @@ export default function Zaps({event}: {event: AppEvent}) {
         })
     })
     return () => {
+      active = false
       sub.stop()
       cancelAnimationFrame(frame)
     }

@@ -1,4 +1,4 @@
-import {useMemo} from "react"
+import {useEffect, useState} from "react"
 import {AppEvent} from "@/lib/nostr"
 import {parseZapReceipt} from "@/utils/nostr"
 import {useGroupAccess} from "./GroupContext"
@@ -23,12 +23,23 @@ export function useGroupZaps(targetId: string, enabled = true) {
       ...(group ? {zap: {ref: group.ref, targetId, authors}} : {}),
     }
   )
-  return useMemo(
-    () =>
-      source.events.flatMap((raw) => {
-        const zap = parseZapReceipt(new AppEvent(undefined, raw))
-        return zap && isVisibleGroupZap(zap, targetId, group) ? [zap] : []
-      }),
-    [source.events, group, targetId]
-  )
+  const [snapshot, setSnapshot] = useState<{
+    source: typeof source.events
+    zaps: NonNullable<Awaited<ReturnType<typeof parseZapReceipt>>>[]
+  }>()
+  useEffect(() => {
+    let active = true
+    void Promise.all(
+      source.events.map((raw) => parseZapReceipt(new AppEvent(undefined, raw)))
+    ).then((receipts) => {
+      if (active)
+        setSnapshot({source: source.events, zaps: receipts.filter((zap) => zap !== null)})
+    })
+    return () => {
+      active = false
+    }
+  }, [source.events])
+  return snapshot?.source === source.events
+    ? snapshot.zaps.filter((zap) => isVisibleGroupZap(zap, targetId, group))
+    : []
 }

@@ -45,6 +45,8 @@ export const releaseProfile = {
       "src/wellKnownProxyWorker.test.ts",
       "src/shared/services/runtimePublish.test.ts",
       "src/utils/notifications.test.ts",
+      "src/utils/zapValidation.test.ts",
+      "src/utils/zapUtils.test.ts",
       "src/utils/dmPushDecrypt.test.ts",
       "src/utils/groupTransport.typing.test.ts",
       "src/lib/nostr/privateRuntime.test.ts",
