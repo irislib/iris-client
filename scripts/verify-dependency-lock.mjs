@@ -13,9 +13,9 @@ const releases = {
       "sha512-YrLgTMSCwtyHYv7dUqrG6QOF0bdtNWeWoqmyRb7WZvCovUNAXKEMV7/zzrN1OTZjz5COoykwkdWnitjl0wuf0w==",
   },
   "@iris/nostr-content": {
-    url: "https://github.com/mmalmi/iris-kit/releases/download/runtime-v0.2.24/iris-nostr-content-0.1.0.tgz",
+    url: "https://github.com/mmalmi/iris-kit/releases/download/runtime-v0.2.64/iris-nostr-content-0.2.1.tgz",
     integrity:
-      "sha512-UQRfMcVvjc9FwjrABC0CB3YAw5lr/iBCUAHGrORqxM7R71SNownFlCi8UrTr4aPA9e1DR176DoLrDPI6mAEr4g==",
+      "sha512-dpiJVSfKsGW9pUTvBuxdAlk8ZZRiin9fcD6p5Dc57cm+NgpWZom+5y74qvjWQGVJOPiXPtfqqwhc2fz4GymglA==",
   },
   "@iris/profile-events": {
     url: "https://github.com/mmalmi/iris-kit/releases/download/runtime-v0.2.15/iris-profile-events-0.2.0.tgz",

@@ -99,7 +99,7 @@
     "@hashtree/nostr-pubsub": "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.78/hashtree-nostr-pubsub-0.1.23.tgz",
     "@hashtree/worker": "https://github.com/mmalmi/hashtree/releases/download/hashtree-ts-runtime-v0.5.84/hashtree-worker-0.4.48.tgz",
     "@huggingface/tokenizers": "0.2.0",
-    "@iris/nostr-content": "https://github.com/mmalmi/iris-kit/releases/download/runtime-v0.2.24/iris-nostr-content-0.1.0.tgz",
+    "@iris/nostr-content": "https://github.com/mmalmi/iris-kit/releases/download/runtime-v0.2.64/iris-nostr-content-0.2.1.tgz",
     "@iris/profile-events": "https://github.com/mmalmi/iris-kit/releases/download/runtime-v0.2.15/iris-profile-events-0.2.0.tgz",
     "@iris/identity": "https://github.com/mmalmi/iris-kit/releases/download/runtime-v0.2.61/iris-identity-0.6.6.tgz",
     "@noble/curves": "^2.2.0",
